@@ -1,4 +1,9 @@
 {
   "version": 1,
-  "entries": []
+  "entries": [
+    {
+      "sku": "hee",
+      "areaCm2": 544
+    }
+  ]
 }
