@@ -315,6 +315,7 @@ tr:hover td.manual-cell{background:#fff3f3}
           <span id="setupImportStatus" style="font-size:11px;font-weight:900;color:var(--teal)">No file imported yet.</span>
         </div>
       </div>
+      <div class="setup-actions" style="margin:12px 0"><button type="button" class="btn btn-out" onclick="openManualSizes()">Edit manual sizes</button></div>
       <div class="disclaimer"><strong>Disclaimer:</strong> This tool does not validate SKU-specific temperature requirements. Users must assign each SKU to the correct storage temperature. The Excel logic uses footprint surface internally in cm²; for NA the visible area entry/display is converted to in². Actual pack geometry, door clearance, and local safety rules must be checked separately.</div>
       <button class="btn-start" onclick="startPlanning()">Start Planning →</button>
     </div>
@@ -437,7 +438,7 @@ tr:hover td.manual-cell{background:#fff3f3}
     <div class="kpi"><div class="klbl">Appliances</div><div class="kval" id="kAppliances">0</div><div class="ksub">auto-calculated</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Stock value</div><div class="kval" id="kStockValue">n/a</div><div class="ksub">Layout Qty x price</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Weekly revenue</div><div class="kval" id="kWeeklyRevenue">n/a</div><div class="ksub" id="kWeeklyBasis">mode factor</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Annual revenue</div><div class="kval" id="kAnnualRevenue">n/a</div><div class="ksub" id="kAnnualBasis">mode based</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Missing dimensions</div><div class="kval" id="kMissing">0</div><div class="ksub">package size not mapped</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Max utilization</div><div class="kval" id="kMaxUtil">0%</div><div class="ksub">highest device</div></div>
-    <div style="flex:1;text-align:center"><button type="button" onclick="openManualSizes()">add manual sizes</button></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
+    <div style="flex:1;text-align:center"><button type="button" onclick="saveRowsToManualSizes()">add manual sizes</button><div id="manualSaveStatus" role="status" aria-live="polite" style="font-size:10px;margin-top:3px"></div></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
   </div>
 
   <details class="feature-drawer no-print">
@@ -1886,6 +1887,7 @@ window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectRep
 const MANUAL_SIZE_KEY='sc_manual_sizes_v1';
 let repoManualSizes=new Map(), localManualSizes=new Map(), editingManualKey=null;
 let manualSourceMessage='Repository defaults have not loaded yet.';
+let manualRepoReady=false, manualRepoAvailable=false;
 function skuKey(s){return String(s??'').trim().toUpperCase();}
 function parseManualDatabase(data){
   if(!data || data.version!==1 || !Array.isArray(data.entries)) throw Error('Expected version 1 and an entries array.');
@@ -1902,9 +1904,9 @@ function manualSizeFor(sku){return effectiveManualSizes().get(skuKey(sku))?.area
 function loadLocalManualSizes(){try{const raw=localStorage.getItem(MANUAL_SIZE_KEY); if(raw) localManualSizes=parseManualDatabase(JSON.parse(raw));}catch(e){manualSourceMessage='Local data could not be read: '+e.message;}}
 function persistManualSizes(next){localStorage.setItem(MANUAL_SIZE_KEY,JSON.stringify(serializeManualSizes(next))); localManualSizes=next;}
 async function loadRepoManualSizes(){
-  try{const response=await fetch('manual-sizes/manual-sizes.json',{cache:'no-cache'}); if(!response.ok) throw Error('HTTP '+response.status); repoManualSizes=parseManualDatabase(await response.json()); manualSourceMessage='Repository defaults loaded.';}
+  try{const response=await fetch('manual-sizes/manual-sizes.json',{cache:'no-cache'}); if(!response.ok) throw Error('HTTP '+response.status); repoManualSizes=parseManualDatabase(await response.json()); manualRepoAvailable=true; manualSourceMessage='Repository defaults loaded.';}
   catch(e){manualSourceMessage='Repository defaults unavailable ('+e.message+'). Local sizes remain available; use a web server or import JSON.';}
-  recalcRender(); renderManualSizes();
+  manualRepoReady=true; recalcRender(); renderManualSizes();
 }
 function manualMessage(message){document.getElementById('manualMessage').textContent=message;}
 function renderManualSizes(){
@@ -1913,6 +1915,31 @@ function renderManualSizes(){
     const tr=document.createElement('tr'); for(const value of [entry.sku, String(entry.areaCm2), localManualSizes.has(key)?'Browser':'Repository']){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}
     const td=document.createElement('td'), button=document.createElement('button'); button.type='button';button.textContent='Edit';button.addEventListener('click',()=>editManualSize(key));td.appendChild(button);tr.appendChild(td);body.appendChild(tr);
   }
+}
+function saveRowsToManualSizes(){
+  const status=document.getElementById('manualSaveStatus');
+  if(!manualRepoReady){status.textContent='Please wait until repository sizes have loaded.';return;}
+  const candidates=new Map(), conflicts=new Set(), missingSku=[], existing=effectiveManualSizes(); let same=0;
+  state.rows.forEach((row,index)=>{
+    const area=toNumber(row.manualUnitSurface); if(!Number.isFinite(area) || area<=0)return;
+    const sku=String(row.sku??'').trim(), key=skuKey(sku);
+    if(!key){missingSku.push(index+1);return;}
+    if(candidates.has(key) && candidates.get(key).areaCm2!==area) conflicts.add(key);
+    else if(!candidates.has(key)) candidates.set(key,{sku,areaCm2:area});
+  });
+  const next=new Map(localManualSizes); let added=0; const skipped=[];
+  for(const [key,entry] of candidates){
+    if(conflicts.has(key)){skipped.push(entry.sku+' (different row values)');continue;}
+    if(existing.has(key)){if(existing.get(key).areaCm2===entry.areaCm2) same++; else skipped.push(entry.sku+' (already saved with another value)');continue;}
+    next.set(key,entry);added++;
+  }
+  if(added){try{persistManualSizes(next);}catch(e){status.textContent='Could not save: '+e.message;return;} recalcRender();renderManualSizes();}
+  let msg=added+' saved'; if(same) msg+=', '+same+' already present';
+  if(skipped.length) msg+='; skipped: '+skipped.join(', ')+'. Edit in Settings.';
+  if(missingSku.length) msg+='; missing article number in row(s): '+missingSku.join(', ')+'.';
+  if(!candidates.size && !missingSku.length) msg='No manual sizes in the product list.';
+  if(!manualRepoAvailable) msg+=' Repository defaults could not be checked.';
+  status.textContent=msg;
 }
 function openManualSizes(){renderManualSizes(); manualMessage(manualSourceMessage); document.getElementById('manualSizesDialog').showModal();}
 function cancelManualEdit(){editingManualKey=null;document.getElementById('manualSizesForm').reset();document.querySelector('#manualSizesForm button[type=submit]').textContent='Add';}
