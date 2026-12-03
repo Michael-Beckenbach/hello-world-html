@@ -51,6 +51,7 @@ V40: Added manual article-size storage and management, then added visible releas
 V41: Placed the manual sizes button beside Missing Dimensions and enabled clear in-row editing.
 V42: Formatted the publication date with an English month abbreviation and placed manual sizes beside import options.
 V43: Added an email proposal for manually entered sizes.
+V44: Load shared manual sizes from the GitHub repository after approval-based updates.
 -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1913,7 +1914,7 @@ function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
 // Update this metadata for each published planner change; date is YYYY-MM-DD (Europe/Berlin).
-const PLANNER_RELEASE = Object.freeze({version:43, date:'2026-12-03'});
+const PLANNER_RELEASE = Object.freeze({version:44, date:'2026-12-03'});
 function renderReleaseInfo(){
   const [year,month,day]=PLANNER_RELEASE.date.split('-');
   const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1941,7 +1942,7 @@ function manualSizeFor(sku){return effectiveManualSizes().get(skuKey(sku))?.area
 function loadLocalManualSizes(){try{const raw=localStorage.getItem(MANUAL_SIZE_KEY); if(raw) localManualSizes=parseManualDatabase(JSON.parse(raw));}catch(e){manualSourceMessage='Local data could not be read: '+e.message;}}
 function persistManualSizes(next){localStorage.setItem(MANUAL_SIZE_KEY,JSON.stringify(serializeManualSizes(next))); localManualSizes=next;}
 async function loadRepoManualSizes(){
-  try{const response=await fetch('manual-sizes/manual-sizes.json',{cache:'no-cache'}); if(!response.ok) throw Error('HTTP '+response.status); repoManualSizes=parseManualDatabase(await response.json()); manualRepoAvailable=true; manualSourceMessage='Repository defaults loaded.';}
+  try{const sharedUrl='https://api.github.com/repos/Michael-Beckenbach/hello-world-html/contents/capacity-planner/manual-sizes/manual-sizes.json?ref=main'; const response=await fetch(sharedUrl,{cache:'no-store',headers:{Accept:'application/vnd.github.raw+json'}}); if(!response.ok) throw Error('HTTP '+response.status); repoManualSizes=parseManualDatabase(await response.json()); manualRepoAvailable=true; manualSourceMessage='Repository defaults loaded.';}
   catch(e){manualSourceMessage='Repository defaults unavailable ('+e.message+'). Local sizes remain available; use a web server or import JSON.';}
   manualRepoReady=true; recalcRender(); renderManualSizes();
 }
