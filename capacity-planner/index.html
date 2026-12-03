@@ -1,0 +1,1888 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Supply Center Capacity Planner v39</title>
+<!--
+INTERNAL CHANGE HISTORY - NOT RENDERED IN THE USER INTERFACE
+Guidance: Do not show the header badges for version, center type, region, or calculation mode in the visible header. Keep this information available in project reports and internal data only.
+
+V01: Created the first standalone Supply Center Express and Standard tool from the Premier Layouter style and Undercounter Calculator logic.
+V02: Balanced appliance filling, added access reserve, shelf and drawer toggle details, and demand and revenue fields.
+V03: Removed the separate demand and revenue overview card from the right visualization panel.
+V04: Removed Fit Target and Access Reserve from the initial setup page while keeping calculation defaults internally.
+V05: Removed Fit Target and Access Reserve from the main header, set fixed maximum fill to 90 percent, and updated EMEA devices to the new TSE models.
+V06: Restyled the header toward the Premier Layouter, added calculation selection, and made missing package-size surface input editable and highlighted.
+V07: Corrected demand and revenue logic for demand mode versus stock-max mode.
+V08: Allowed unlimited appliances and allowed product quantities to split across devices and shelves for full surface coverage.
+V09: Added RT storage condition handling, preserved table scroll position after manual edits, simplified the stock list to import data plus required storage quantity.
+V10: Moved product search, filter, and sort controls into the stock-list toolbar and added device model selection below calculated appliance badges.
+V11: Expanded the appliance pools beyond TSV05RPSA and included current EMEA TSE refrigerator and freezer models plus legacy manual devices.
+V12: Hid appliance selectors by default and opened the relevant selector by clicking the 4C, -20C, or RT badge; simplified the time interval controls by calculation mode.
+V13: Made the region picker control the available device pool, with NA using the NA standard devices and EMEA using the current EMEA TSE models.
+V14: Added model counts to appliance summary titles and moved Required Storage Quantity before Notes in the article list.
+V15: Removed CSV export from the stock-list toolbar, made the toolbar two rows, and added an RT overview tab.
+V16: Updated Add Product to green and Clear to red, changed RT to a thermometer symbol, added RT refrigerator-equivalent comparison, displayed known unit surfaces, and moved planning notes into Calculation Notes.
+V17: Converted all visible tool text to English and changed currency to a dropdown with European currencies and USD, defaulting by region.
+V18: Added an RT storage checkbox with customer-provided RT storage as the default.
+V19: Moved the RT storage checkbox into the RT device panel.
+V20: Changed the RT badge so it shows no count by default and shows required RT refrigerators only when RT refrigerator storage is enabled.
+V21: Updated setup logic to show only the relevant timeframe selector and to clear or reuse cached data depending on start-data selection.
+V22: Reordered setup fields into two rows: type, region, currency, then calculation, timeframe, start data.
+V23: Included enabled RT refrigerator-equivalent units in the Appliances KPI.
+V24: Expanded Project Export into a full display snapshot and forced product-list export to All Storage Conditions.
+V25: Updated Project Import to understand the expanded display snapshot format.
+V26: Rebuilt Project Print Report and Project Excel Report with cover, appliance summary, article overview, and individual device sheets or pages.
+V27: Renamed the report buttons from Export to Report.
+V28: Added an instruction to click appliance icons for detailed settings.
+V29: Moved the icon instruction behind the badges and renamed EMEA size descriptions to Stackable Extra, Underbench, Mid, and Large.
+V30: Removed the planning-rule text from the Project Print Report.
+V31: Tried lighter header colors inspired by the reference image.
+V32: Reverted to the V30 header base and made header buttons more contrasting.
+V33: Removed visible header badges for version, center type, region, and calculation mode, while keeping those values in reports; rewrote Calculation Notes with calculation basis details.
+V34: Removed the 90 percent max-fill and shelf-view header text and added the dynamic based-on-annual-demand note after the week picker in demand mode.
+V35: Kept internal calculations in cm2 and added NA display and manual-entry conversion to in2.
+V36: Renamed the tool to Supply Center Capacity Planner across UI, setup, and reports.
+V37: Added per-device Change dropdowns in the shelf/device overview for individual model overrides in automatic pool mode.
+V38: Changed Project Export file naming to YYYYMMDD_SupplyCenterType_ProjectName_Project.json.
+V39: Removed the version, type, region, and calculation badges from the visible header again and embedded this hidden internal change history in the HTML file.
+-->
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --red:#e71316;--dark-red:#a6192e;--dark-gray:#54585a;--navy:#262262;--teal:#00677f;--sky:#9bd3dd;
+  --green:#0f766e;--yellow:#f1b434;--orange:#ea7600;--violet:#512d6d;--text:#1f2937;
+  --g8:#ebebec;--g12:#e2e3e4;--g24:#c9cacc;--g48:#97999c;--g64:#797a7d;
+  --border:#dfe4ea;--panel:#ffffff;--bad:#b91c1c;--warn:#b45309;--good:#0f766e;
+}
+html,body{height:100%;overflow:hidden}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;background:linear-gradient(135deg,#f7f8fa 0%,#ebebec 50%,#e6f4f7 100%);color:var(--text);display:flex;flex-direction:column}
+button,input,select{font:inherit}
+button{cursor:pointer}
+.no-print{}
+.modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.52);display:flex;align-items:center;justify-content:center;z-index:999}
+.modal{background:#fff;border-radius:14px;width:min(900px,94vw);max-height:92vh;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.mhead{background:linear-gradient(90deg,var(--dark-red),var(--red));color:#fff;padding:22px 28px;position:relative}
+.mhead h2{font-size:21px;font-weight:800}
+.mhead p{font-size:13px;opacity:.88;margin-top:6px;line-height:1.45}
+.mclose{position:absolute;right:14px;top:12px;width:32px;height:32px;border-radius:50%;border:1px solid rgba(255,255,255,.45);background:rgba(255,255,255,.15);color:#fff;font-size:20px;display:none}
+.mbody{padding:24px 28px;overflow:auto}
+.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+.sfield label{display:block;font-size:11px;font-weight:800;color:var(--dark-gray);text-transform:uppercase;letter-spacing:.05em;margin-bottom:7px}
+.sfield small{display:block;font-weight:500;color:var(--g64);text-transform:none;letter-spacing:0;margin-top:2px}
+.sfield input,.sfield select{width:100%;padding:10px;border:1.5px solid var(--g24);border-radius:7px;font-weight:800;text-align:center;background:#fff;color:var(--text)}
+.sfield input:focus,.sfield select:focus{outline:none;border-color:var(--teal)}
+.setup-card{border:1px solid var(--g12);background:#f8fafc;border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(38,34,98,.06)}
+.setup-card h3{font-size:14px;margin-bottom:5px}
+.setup-card p{font-size:12px;color:var(--g64);line-height:1.45;margin-bottom:10px}
+.setup-actions{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.btn{display:inline-flex;gap:6px;align-items:center;justify-content:center;border-radius:6px;border:none;padding:7px 13px;font-size:12px;font-weight:800;white-space:nowrap;transition:all .15s}
+.btn-red{background:var(--red);color:#fff}
+.btn-red:hover{background:var(--dark-red)}
+.btn-green{background:var(--green);color:#fff}
+.btn-green:hover{background:#0b5f59}
+.btn-out{background:#fff;color:var(--dark-gray);border:1.5px solid var(--g24)}
+.btn-out:hover{border-color:var(--dark-gray);background:var(--g8)}
+.btn-ghost{background:transparent;color:var(--g64)}
+.btn-ghost:hover{background:var(--g8);color:var(--red)}
+.btn-danger{background:#fff;color:var(--bad);border:1.5px solid #fecaca}
+.btn-danger:hover{background:#fef2f2;border-color:var(--bad)}
+.btn-start{width:100%;padding:13px;background:var(--red);color:#fff;border:none;border-radius:7px;font-size:15px;font-weight:900;margin-top:16px}
+.disclaimer{background:#fffbe6;border:1px solid #f0e0a0;color:#7a5a00;border-radius:8px;padding:10px 12px;font-size:11px;line-height:1.45;margin-top:14px}
+#app{display:none;flex-direction:column;height:100vh}
+header{background:linear-gradient(90deg,var(--dark-red) 0%,var(--red) 50%,#c71f2d 100%);color:#fff;min-height:70px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;box-shadow:0 5px 18px rgba(166,25,46,.22);gap:16px;flex-shrink:0}
+.hbrand{display:flex;align-items:center;gap:14px;min-width:0;flex:1}
+.hlogo{background:#080808;border-radius:5px;padding:8px 12px 9px;min-width:236px;box-shadow:0 10px 24px rgba(0,0,0,.24)}
+.supply-logo-main{display:flex;align-items:baseline;white-space:nowrap;letter-spacing:-.065em;line-height:.9}
+.supply-logo-supply{font-size:34px;font-weight:900;color:var(--red)}
+.supply-logo-center{font-size:34px;font-weight:300;color:#9b9b9b}
+.supply-logo-by{margin-top:7px;font-size:10.5px;font-weight:700;color:#8b8d90;letter-spacing:-.01em}
+.hright{padding-left:14px;border-left:2px solid rgba(255,255,255,.35);min-width:0}
+.htitle{font-size:16px;font-weight:800;white-space:nowrap}
+.hmeta{display:flex;gap:7px;align-items:center;flex-wrap:wrap;color:rgba(255,255,255,.65);font-size:10px;margin-top:4px}
+.hbadge{background:rgba(255,255,255,.15);border-radius:3px;padding:2px 6px;font-weight:900;letter-spacing:.04em}
+.hproject{background:rgba(255,255,255,.14);border:1.5px solid rgba(255,255,255,.45);border-radius:5px;color:#fff;font-size:13px;font-weight:700;padding:4px 9px;width:260px}
+.hproject::placeholder{color:rgba(255,255,255,.5)}
+.hproject:focus{outline:none;border-color:rgba(255,255,255,.9);background:rgba(255,255,255,.22)}
+.hbtns{display:flex;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap;justify-content:flex-end}
+.hbtn,.hselect{padding:6px 11px;background:rgba(255,255,255,.15);color:#fff;border:1.5px solid rgba(255,255,255,.3);border-radius:5px;font-size:12px;font-weight:800;white-space:nowrap}
+.hselect option{color:#111;background:#fff}
+.ctrl{background:#fff;border:1px solid var(--g12);border-radius:12px;box-shadow:0 8px 20px rgba(0,0,0,.06);min-height:54px;display:flex;align-items:center;gap:12px;padding:8px 14px;margin:10px 14px 0;flex-shrink:0;flex-wrap:wrap}
+.clbl{font-size:10px;font-weight:900;color:var(--g64);text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}
+.ctrl select,.ctrl input{border:1.5px solid var(--g24);border-radius:5px;padding:6px 8px;min-height:32px;font-size:12px;font-weight:700;background:#fff;color:var(--text)}
+.ctrl input[type=search]{width:230px;font-weight:500}
+.badges{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.appliance-click-hint{font-size:11px;font-weight:800;color:var(--muted);margin:0 0 0 6px;align-self:center;white-space:nowrap}
+.rt-badge-stack{display:flex;flex-direction:column;align-items:center;gap:4px}
+.rt-storage-toggle{display:flex;align-items:flex-start;gap:4px;font-size:9.5px;font-weight:900;color:var(--g64);line-height:1.15;max-width:142px;text-align:left;text-transform:none;letter-spacing:0}
+.rt-storage-toggle input{width:13px;height:13px;margin:0;accent-color:var(--teal);flex-shrink:0}
+.ubadge{display:flex;align-items:center;gap:6px;padding:5px 10px;border-radius:20px;font-size:12px;font-weight:900;border:1.5px solid}
+button.ubadge{font-family:inherit;cursor:pointer;background:inherit}
+button.ubadge:hover{filter:brightness(.98);box-shadow:0 2px 8px rgba(0,0,0,.10)}
+button.ubadge.active{box-shadow:0 0 0 2px rgba(0,103,127,.18),0 4px 12px rgba(0,0,0,.10)}
+.ubadge.fridge{background:#e6f4f7;color:var(--teal);border-color:var(--teal)}
+.ubadge.freezer{background:#ebebf5;color:var(--navy);border-color:var(--navy)}
+.ubadge.warn,.ubadge.rt{background:#fff7ed;color:var(--warn);border-color:#fdba74}
+.appliance-block{display:flex;flex-direction:column;gap:6px;align-items:flex-start;min-width:260px}
+.ctrl-group{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.calc-basis-hint{display:none;font-size:11px;font-weight:900;color:var(--purple);white-space:nowrap}
+.device-selectors{display:none;gap:8px;flex-direction:column;align-items:stretch;min-width:300px;max-width:560px;border:1px solid var(--g12);border-radius:10px;background:#fff;box-shadow:0 8px 18px rgba(0,0,0,.08);padding:8px;margin-top:2px}
+.device-selectors.open{display:flex}
+.device-panel-head{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:10px;font-weight:900;color:var(--g64);text-transform:uppercase;letter-spacing:.05em;border-bottom:1px solid var(--g12);padding-bottom:5px}
+.device-panel-close{border:0;background:transparent;font-size:15px;line-height:1;cursor:pointer;color:var(--g64);font-weight:900;padding:0 3px}
+.device-selector-row{display:none;align-items:center;gap:7px;flex-wrap:wrap}
+.device-selector-row.active{display:flex}
+.device-selector-row label{display:flex;align-items:center;gap:5px;font-size:9.5px;font-weight:900;color:var(--g64);text-transform:uppercase;letter-spacing:.04em;flex:1;min-width:260px}
+.device-selector-row select{min-height:28px!important;padding:4px 7px!important;font-size:10.5px!important;min-width:220px!important;flex:1}
+.device-rt-note{font-size:11px;color:var(--g64);font-weight:700;line-height:1.35;background:#fff7ed;border:1px solid #fed7aa;border-radius:8px;padding:7px 9px}
+.fitlegend{margin:8px 14px 0;border:1px solid #b8d8e4;border-radius:10px;background:#eef8fb;box-shadow:0 6px 14px rgba(0,103,127,.08);padding:7px 12px;font-size:10.5px;color:#1a4a5c;display:flex;gap:8px;align-items:flex-start;line-height:1.45;flex-shrink:0}
+.main{flex:1;display:flex;overflow:hidden;padding:12px 14px 0;gap:12px}
+.ppanel,.vpanel{border-radius:12px;border:1px solid var(--g12);box-shadow:0 12px 30px rgba(38,34,98,.08);background:#fff;overflow:hidden}
+.ppanel{width:57%;display:flex;flex-direction:column}
+.vpanel{flex:1;display:flex;flex-direction:column;background:var(--g8)}
+.ptoolbar{padding:10px 14px;display:grid;grid-template-columns:auto minmax(230px,1fr) minmax(160px,max-content) max-content max-content;grid-template-rows:auto auto;align-items:center;gap:7px 8px;border-bottom:1px solid var(--g12);flex-shrink:0}
+.ptitle{font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--dark-gray);margin-right:8px;grid-column:1;grid-row:1 / 3;align-self:center}
+
+.ptoolbar select,.ptoolbar input[type=search]{border:1.5px solid var(--g24);border-radius:5px;padding:5px 8px;min-height:30px;font-size:11.5px;font-weight:800;background:#fff;color:var(--text)}
+.ptoolbar .toolbar-control{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.ptoolbar .search-control{grid-column:2;grid-row:1 / 3;flex-direction:column;align-items:stretch;justify-content:center;min-width:220px;white-space:normal}
+.ptoolbar .search-control .clbl{align-self:flex-start}
+.ptoolbar .temp-control{grid-column:3;grid-row:1}
+.ptoolbar .sort-control{grid-column:3;grid-row:2}
+.ptoolbar .template-btn{grid-column:4;grid-row:1;justify-self:stretch}
+.ptoolbar .import-btn{grid-column:4;grid-row:2;justify-self:stretch}
+.ptoolbar .add-btn{grid-column:5;grid-row:1;justify-self:stretch}
+.ptoolbar .clear-btn{grid-column:5;grid-row:2;justify-self:stretch}
+.ptoolbar input[type=file]{display:none}
+.ptoolbar #searchBox{width:100%;font-weight:600}
+.ptoolbar #tempFilterList{min-width:140px}
+.ptoolbar #sortModeList{min-width:150px}
+.required-qty{font-weight:900;color:var(--text)}
+.required-qty small{display:block;color:var(--g64);font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.03em;margin-top:1px}
+.manual-area.optional{border-color:transparent!important;background:transparent!important;color:var(--text)!important;font-weight:700}
+.manual-area.optional:hover,.manual-area.optional:focus{border-color:var(--teal)!important;background:#fff!important;box-shadow:none}
+.twrap{flex:1;overflow:auto}
+table{border-collapse:collapse;font-size:11.5px;width:100%;min-width:1260px}
+thead{position:sticky;top:0;z-index:5}
+th{background:#f4f6f8;padding:7px 6px;text-align:left;font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;color:var(--g64);border-bottom:2px solid var(--g12);white-space:nowrap}
+th.num,td.num{text-align:right}
+td{padding:4px 6px;border-bottom:1px solid var(--g12);vertical-align:middle;background:#fff}
+tr:hover td{background:#f7fbfc}
+td input,td select{border:1px solid transparent;background:transparent;font-size:11.5px;color:var(--text);padding:3px;border-radius:4px;min-height:25px;width:100%}
+td input:hover,td select:hover,td input:focus,td select:focus{border-color:var(--teal);background:#fff;outline:none}
+td input.num{text-align:right}
+.calc{color:var(--g64);font-style:italic}
+.row-tools{display:flex;gap:4px}
+.status{display:inline-flex;align-items:center;justify-content:center;border-radius:999px;padding:3px 8px;font-size:10px;font-weight:900;white-space:nowrap}
+.status.good{background:#e8f5e8;color:#2d7a2d}
+.status.warn{background:#fff8e1;color:#8a6500}
+.status.bad{background:#fdecea;color:#b91c1c}
+.status.neutral{background:var(--g12);color:var(--g64)}
+.status.split{background:#eef2ff;color:#3730a3}
+.vtabs{display:flex;background:#fff;border-bottom:1px solid var(--g12);padding:0 16px;gap:8px;align-items:center;flex-shrink:0;flex-wrap:wrap}
+.vtab{padding:12px 10px;font-size:12px;font-weight:900;color:var(--g64);cursor:pointer;border-bottom:3px solid transparent;display:flex;gap:6px;align-items:center}
+.vtab:hover{color:var(--text)}
+.vtab.active{color:var(--teal);border-bottom-color:var(--teal)}
+.tdot{width:8px;height:8px;border-radius:50%;background:var(--g24)}
+.vtab.active .tdot{background:var(--teal)}
+.vcontent{flex:1;overflow:auto;padding:14px;display:flex;flex-direction:column;gap:12px}
+.summary-card,.device-group,.reference-card{border:1px solid var(--border);border-radius:12px;background:#fff;padding:14px;box-shadow:0 8px 20px rgba(0,0,0,.05)}
+.summary-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.summary-head h3{font-size:15px}
+.stat-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.stat{background:#f8fafc;border:1px solid #e8eef5;border-radius:8px;padding:8px}
+.stat span{display:block;color:var(--g64);font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.05em}
+.stat strong{display:block;margin-top:4px;font-size:16px}
+.fillbar{height:10px;border-radius:999px;background:#edf2f7;border:1px solid #e2e8f0;overflow:hidden}
+.fillbar span{display:block;height:100%;width:0%;background:var(--teal);transition:width .25s ease}
+.space-note{font-size:11px;margin-top:8px;color:var(--g64);font-weight:700}
+.space-note.low{color:var(--good)}.space-note.target{color:var(--good)}.space-note.high{color:var(--warn)}.space-note.bad{color:var(--bad)}
+.device-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+.device-card{border:1px solid var(--g12);border-radius:12px;background:#f8fafc;padding:11px;display:flex;flex-direction:column;gap:8px}
+.device-title{display:flex;justify-content:space-between;gap:8px;align-items:flex-start;font-size:11px;font-weight:900;color:#334155}
+.device-title small{display:block;font-weight:700;color:var(--g64);margin-top:2px}
+.device-title-main{min-width:0;display:flex;flex-direction:column;gap:2px}
+.device-title-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.device-change-select{border:1px solid #d1d5db;border-radius:999px;background:#fff;color:#54585a;font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.04em;padding:3px 18px 3px 7px;min-height:22px;max-width:86px;cursor:pointer}
+.device-change-select:hover,.device-change-select:focus{border-color:var(--red);color:var(--red);outline:none;box-shadow:0 0 0 2px rgba(228,0,43,.12)}
+.shelf-list{display:flex;flex-direction:column;gap:6px}
+.shelf{background:#fff;border:1px solid var(--g12);border-radius:8px;padding:6px}
+.shelf-line{display:flex;justify-content:space-between;gap:6px;font-size:10px;font-weight:900;color:#475569;margin-bottom:5px}
+.alloc-list{display:flex;flex-direction:column;gap:5px;max-height:150px;overflow:auto}
+.alloc{font-size:10.5px;line-height:1.35;background:#fff;border:1px solid #e2e8f0;border-radius:7px;padding:5px}
+.alloc strong{color:#111827}
+.empty-state{padding:38px 16px;text-align:center;color:var(--g64)}
+.empty-state h3{font-size:15px;color:var(--dark-gray);margin-bottom:6px}
+.sbar{background:#fff;border:1px solid var(--g12);border-radius:12px;box-shadow:0 12px 28px rgba(0,0,0,.07);margin:10px 14px 14px;padding:9px 14px;display:flex;gap:16px;align-items:center;flex-shrink:0;flex-wrap:wrap}
+.kpi{display:flex;flex-direction:column;gap:1px;min-width:80px}
+.klbl{font-size:9.5px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--g64)}
+.kval{font-size:17px;font-weight:900;color:var(--text)}
+.ksub{font-size:10px;color:var(--g64)}
+.sdiv{width:1px;background:var(--g12);align-self:stretch;min-height:30px}
+.feature-drawer{flex-shrink:0;margin:0 14px 8px;border:1px solid #b8d8e4;border-radius:12px;background:#eef8fb;box-shadow:0 8px 18px rgba(0,103,127,.08);overflow:hidden;color:#1a4a5c}
+.feature-drawer summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:9px 14px;font-size:12px;font-weight:900;text-transform:uppercase;letter-spacing:.06em;color:var(--teal)}
+.feature-drawer summary::-webkit-details-marker{display:none}
+.feature-drawer summary::after{content:'+';display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;background:#fff;border:1px solid #b8d8e4;color:var(--teal)}
+.feature-drawer[open] summary::after{content:'−'}
+.feature-drawer-body{border-top:1px solid #b8d8e4;background:rgba(255,255,255,.62);padding:10px 14px 12px;font-size:10.5px;line-height:1.55;max-height:18vh;overflow:auto}
+.feature-drawer-body p{margin:0 0 7px}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:#111827;color:#fff;border-radius:999px;padding:12px 18px;font-weight:900;box-shadow:0 18px 50px rgba(15,23,42,.12);transition:opacity .2s,transform .2s;z-index:1000;max-width:min(90vw,900px);text-align:center}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+#importFile,#projectImportFile,#setupImportFile,#setupProjectImportFile{display:none}
+::-webkit-scrollbar{width:6px;height:6px}::-webkit-scrollbar-track{background:var(--g8)}::-webkit-scrollbar-thumb{background:var(--g24);border-radius:3px}::-webkit-scrollbar-thumb:hover{background:var(--g48)}
+@media(max-width:1150px){.main{flex-direction:column}.ppanel{width:100%;height:55%}.vpanel{min-height:40%}.hbtns{display:none}.sgrid{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:720px){.sgrid{grid-template-columns:1fr}.stat-grid{grid-template-columns:repeat(2,1fr)}.hlogo{min-width:200px}.supply-logo-supply,.supply-logo-center{font-size:28px}}
+@media print{html,body{height:auto;overflow:visible;background:#fff}.modal-ov,.no-print,.feature-drawer,#toast{display:none!important}#app{display:block!important;height:auto}header{box-shadow:none}.main{display:block;overflow:visible;padding:0}.ppanel,.vpanel{width:100%;box-shadow:none;border:none;overflow:visible}.twrap,.vcontent{overflow:visible}.sbar{box-shadow:none}table{font-size:9px}}
+
+.shelf-btn{width:100%;border:0;background:transparent;padding:0;text-align:left;display:block;cursor:pointer}
+.shelf-btn:focus{outline:2px solid var(--teal);outline-offset:2px;border-radius:8px}
+.shelf-detail{display:none;margin-top:7px;border-top:1px dashed var(--g12);padding-top:7px}
+.shelf.open .shelf-detail{display:block}
+.shelf-toggle{font-size:9px;font-weight:900;color:var(--teal);margin-left:6px;white-space:nowrap}
+.shelf-products{display:flex;flex-direction:column;gap:5px;max-height:180px;overflow:auto}
+.alloc-mini{font-size:10.5px;line-height:1.35;background:#f8fafc;border:1px solid #e2e8f0;border-radius:7px;padding:5px}
+.alloc-mini strong{color:#111827}
+.device-help{font-size:10.5px;color:var(--g64);font-weight:700;line-height:1.35}
+.demand-card{border:1px solid #e7d7aa;border-radius:12px;background:#fffbeb;padding:14px;box-shadow:0 8px 20px rgba(180,83,9,.06)}
+.demand-card .summary-head h3{color:#7a4b00}
+.demand-scroll{overflow:auto;margin-top:10px;border:1px solid #f0e0a0;border-radius:9px;background:#fff}
+.demand-scroll table{min-width:980px;font-size:10.5px}
+.demand-scroll th{background:#fff8e1;color:#7a4b00}
+.demand-empty{font-size:11px;color:#7a5a00;line-height:1.45;margin-top:8px}
+.rt-scroll{overflow:auto;margin-top:10px;border:1px solid var(--g12);border-radius:9px;background:#fff}
+.rt-scroll table{min-width:760px;font-size:10.5px}
+.rt-scroll th{background:#fff7ed;color:#9a4d00}
+.loc-text{font-size:10.5px;line-height:1.3;color:#334155;font-weight:800}
+@media (max-width:1100px){.ptoolbar{grid-template-columns:1fr 1fr}.ptitle{grid-column:1 / -1;grid-row:auto}.ptoolbar .search-control{grid-column:1 / -1;grid-row:auto}.ptoolbar .temp-control,.ptoolbar .sort-control,.ptoolbar .template-btn,.ptoolbar .import-btn,.ptoolbar .add-btn,.ptoolbar .clear-btn{grid-column:auto;grid-row:auto}.stat-grid{grid-template-columns:repeat(2,1fr)}}
+
+/* v6 Premier-style header/control strip and manual area input */
+.hsep{color:rgba(255,255,255,.42);font-weight:900;margin:0 2px}
+.hinfo{display:flex;align-items:center;gap:7px;flex-wrap:wrap;color:rgba(255,255,255,.62)}
+.hbtns select.hselect{min-width:118px}
+.ctrl.premier-ctrl{margin:0;border:0;border-radius:0;box-shadow:none;border-bottom:1px solid var(--g12);padding:10px 22px;min-height:52px;background:#fff}
+.ctrl.premier-ctrl select{min-width:112px}
+.ctrl.premier-ctrl #calcMode{min-width:168px}
+.ctrl.premier-ctrl #calcMode{min-width:190px}
+.proposal-timeframe-control.is-hidden{display:none!important}
+.manual-area{border:2px solid var(--bad)!important;background:#fff5f5!important;color:#991b1b!important;font-weight:900;text-align:right}
+.manual-area:hover,.manual-area:focus{border-color:#7f1d1d!important;background:#fff!important;box-shadow:0 0 0 2px rgba(185,28,28,.12)}
+.manual-area.has-value{border-color:var(--bad)!important;background:#fff7ed!important;color:#7c2d12!important}
+.manual-hint{font-size:9px;line-height:1.15;color:var(--bad);font-weight:900;margin-top:2px;text-align:right;text-transform:uppercase;letter-spacing:.03em}
+.manual-hint.ok{color:var(--warn)}
+.surface-known{font-weight:900;color:var(--teal)}
+.surface-known small{display:block;color:var(--g64);font-size:9px;font-weight:900;text-transform:uppercase;letter-spacing:.03em;margin-top:1px}
+td.manual-cell{background:#fff7f7}
+tr:hover td.manual-cell{background:#fff3f3}
+@media(max-width:1150px){.ctrl.premier-ctrl{padding:8px 14px}.hinfo a{display:none}}
+
+
+/* v32: high-contrast header controls based on v30 header */
+.hbtn,.hselect{background:#fff;color:var(--dark-red);border:1.5px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.22);cursor:pointer}
+.hbtn:hover,.hselect:hover{background:#fff4f5;color:#7a1020;border-color:#fff;box-shadow:0 3px 12px rgba(0,0,0,.28)}
+.hbtn:focus,.hselect:focus{outline:2px solid rgba(255,255,255,.95);outline-offset:2px}
+.hbtn:active{transform:translateY(1px);box-shadow:0 1px 5px rgba(0,0,0,.22)}
+.hselect{font-weight:900}
+</style>
+</head>
+<body>
+<div class="modal-ov" id="setupModal">
+  <div class="modal">
+    <div class="mhead">
+      <h2>Supply Center Capacity Planner</h2>
+      <p>Planning for standard refrigerators and freezers using the surface-area logic from the Undercounter Calculator.</p>
+      <button class="mclose" id="setupCloseBtn" onclick="closeSetup()">×</button>
+    </div>
+    <div class="mbody">
+      <div class="sgrid">
+        <div class="sfield"><label>Supply Center Type<small>Display/project</small></label><select id="s_centerType"><option>Express</option><option selected>Standard</option></select></div>
+        <div class="sfield"><label>Region<small>Device profile</small></label><select id="s_region" onchange="onRegion(this.value)"><option value="EMEA" selected>EMEA</option><option value="NA">NA</option></select></div>
+        <div class="sfield"><label>Currency<small>Revenue display</small></label><select id="s_currency" onchange="onCurrency(this.value)"></select></div>
+        <div class="sfield"><label>Calculation<small>Quantity used for surface planning</small></label><select id="s_calcMode" onchange="onSetupCalcMode(this.value)"><option value="stockMax" selected>Stock Max / Proposal</option><option value="demand">Calculate demand quantity</option></select></div>
+        <div class="sfield" id="sNeedForGroup"><label>Need for<small>as in the Premier Layouter</small></label><select id="s_needFor"><option value="Initially proposed">Initially proposed</option><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4" selected>4 weeks</option></select></div>
+        <div class="sfield" id="sProposalGroup"><label>Proposal timeframe<small>Weeks for revenue fallback</small></label><select id="s_proposalTimeframe"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4" selected>4 weeks</option><option value="8">8 weeks</option><option value="13">13 weeks / quarter</option><option value="26">26 weeks / half year</option><option value="52">52 weeks / year</option></select></div>
+        <div class="sfield"><label>Start data<small>Sample or empty</small></label><select id="s_startMode"><option value="sample" selected>Load Excel sample</option><option value="empty">Empty planning</option></select></div>
+      </div>
+      <div class="setup-card">
+        <h3>Import options</h3>
+        <p><strong>Stock List Import</strong> accepts Excel/CSV/JSON with columns such as SKU, Name, Package Size, Stock Max, and Temperature. <strong>Project Import</strong> loads saved tool projects.</p>
+        <div class="setup-actions">
+          <button class="btn btn-out" onclick="downloadTemplate()" type="button">Stock List Template</button>
+          <label class="btn btn-red" for="setupImportFile">Stock List Import</label><input id="setupImportFile" type="file" accept=".xlsx,.xls,.xltx,.csv,.json" onchange="handleImportFile(this.files[0])">
+          <label class="btn btn-out" for="setupProjectImportFile">Project Import</label><input id="setupProjectImportFile" type="file" accept=".json" onchange="handleProjectFile(this.files[0])">
+          <span id="setupImportStatus" style="font-size:11px;font-weight:900;color:var(--teal)">No file imported yet.</span>
+        </div>
+      </div>
+      <div class="disclaimer"><strong>Disclaimer:</strong> This tool does not validate SKU-specific temperature requirements. Users must assign each SKU to the correct storage temperature. The Excel logic uses footprint surface internally in cm²; for NA the visible area entry/display is converted to in². Actual pack geometry, door clearance, and local safety rules must be checked separately.</div>
+      <button class="btn-start" onclick="startPlanning()">Start Planning →</button>
+    </div>
+  </div>
+</div>
+
+<div id="app">
+  <header>
+    <div class="hbrand">
+      <div class="hlogo" aria-label="supplycenter by Thermo Fisher Scientific">
+        <div class="supply-logo-main"><span class="supply-logo-supply">supply</span><span class="supply-logo-center">center</span></div>
+        <div class="supply-logo-by">by Thermo Fisher Scientific</div>
+      </div>
+      <div class="hright">
+        <div class="htitle">Supply Center Capacity Planner</div>
+        <div class="hmeta">
+          <input class="hproject no-print" id="projectName" placeholder="Supply Center / Project Name" oninput="onProjectName(this.value)" autocomplete="off">
+          <div class="hinfo">
+            <span>Developer: Michael Beckenbach</span>
+            <span id="hLastEdit"></span>
+            <span class="hsep">·</span>
+            <a href="mailto:michael.beckenbach@thermofisher.com" style="color:rgba(255,255,255,.55);text-decoration:none;">michael.beckenbach@thermofisher.com</a>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="hbtns no-print">
+      <select class="hselect" id="headCenterType" onchange="onCenterType(this.value)" title="Supply Center type"><option>Express</option><option selected>Standard</option></select>
+      <select class="hselect" id="headRegion" onchange="onRegion(this.value)" title="Region / device profile"><option>EMEA</option><option>NA</option></select>
+      <label class="hbtn" for="projectImportFile" title="Import full project JSON">📥 Project Import</label><input id="projectImportFile" type="file" accept=".json" onchange="handleProjectFile(this.files[0])">
+      <button class="hbtn" onclick="exportProject()" title="Export full project JSON">⬇ Project Export</button>
+      <button class="hbtn" onclick="exportXlsx()" title="Create project workbook report">⬇ Project Excel Report</button>
+      <button class="hbtn" onclick="printProjectReport()" title="Print project overview report">🖨 Project Print Report</button>
+      <button class="hbtn" onclick="openSetup()">⚙ Settings</button>
+    </div>
+  </header>
+
+  <div class="ctrl premier-ctrl no-print">
+    <span class="clbl">Calculation</span>
+    <select id="calcMode" onchange="onCalcMode(this.value)" title="Selects which storage quantity is used in the list and surface planning">
+      <option value="stockMax">Use Stock Max / Proposal</option>
+      <option value="demand">Calculate storage quantity</option>
+    </select>
+    <span class="ctrl-group" id="needForGroup">
+      <span class="clbl">Need for</span>
+      <select id="needFor" onchange="onNeedFor(this.value)" title="Time interval for the calculated storage quantity">
+        <option value="1">1 week</option>
+        <option value="2">2 weeks</option>
+        <option value="3">3 weeks</option>
+        <option value="4">4 weeks</option>
+        <option value="8">8 weeks</option>
+        <option value="13">13 weeks / quarter</option>
+        <option value="26">26 weeks / half year</option>
+        <option value="52">52 weeks / year</option>
+      </select>
+    </span>
+    <span class="ctrl-group" id="proposalGroup">
+      <span class="clbl">Proposal timeframe</span>
+      <select id="proposalTimeframe" onchange="onProposalTimeframe(this.value)" title="How many weeks does the Proposal / Stock Max quantity cover?">
+        <option value="1">1 week</option>
+        <option value="2">2 weeks</option>
+        <option value="3">3 weeks</option>
+        <option value="4">4 weeks</option>
+        <option value="8">8 weeks</option>
+        <option value="13">13 weeks / quarter</option>
+        <option value="26">26 weeks / half year</option>
+        <option value="52">52 weeks / year</option>
+      </select>
+    </span>
+    <span class="calc-basis-hint" id="calcBasisHint">based on annual demand</span>
+    <span class="clbl">Currency</span><select id="currency" style="width:210px" onchange="onCurrency(this.value)"></select>
+    <div style="width:1px;background:var(--g12);height:28px"></div>
+    <span class="clbl">Calculated appliances</span>
+    <div class="appliance-block">
+      <div class="badges">
+        <button type="button" class="ubadge fridge" data-panel="4C" onclick="toggleDevicePanel('4C')" title="Show/hide 4 °C appliance selection">🧊 <span id="c_f">0</span></button>
+        <button type="button" class="ubadge freezer" data-panel="-20C" onclick="toggleDevicePanel('-20C')" title="Show/hide −20 °C appliance selection">❄️ <span id="c_x">0</span></button>
+        <div class="rt-badge-stack">
+          <button type="button" class="ubadge rt" data-panel="RT" onclick="toggleDevicePanel('RT')" title="Show RT / room temperature">🌡️ <span id="c_rt"></span></button>
+        </div>
+        <div class="appliance-click-hint">Click the icons to open detailed appliance settings.</div>
+      </div>
+      <div class="device-selectors" id="devicePanel">
+        <div class="device-panel-head"><span id="devicePanelTitle">Appliance selection</span><button type="button" class="device-panel-close" onclick="closeDevicePanel()" title="Close">×</button></div>
+        <div class="device-selector-row" id="deviceSelector4C"><label><span>4 °C appliance</span><select id="deviceChoice4C" onchange="onDeviceChoice('4C',this.value)" title="Use automatic mode or only the selected 4 °C appliance"></select></label></div>
+        <div class="device-selector-row" id="deviceSelector20C"><label><span>−20 °C appliance</span><select id="deviceChoice20C" onchange="onDeviceChoice('-20C',this.value)" title="Use automatic mode or only the selected −20 °C appliance"></select></label></div>
+        <div class="device-selector-row" id="deviceSelectorRT"><div class="device-rt-note"><label class="rt-storage-toggle" title="Unchecked: customer provides RT storage space. Checked: show refrigerator-equivalent RT storage calculation."><input id="rtUseAppliances" type="checkbox" onchange="onRtUseAppliances(this.checked)"><span>Use refrigerators for RT storage</span></label><div>RT / room temperature is shown in the stock list. By default, customer-provided RT storage space is assumed and no refrigerator calculation is performed. Enable the checkbox here to show a rough refrigerator-equivalent surface comparison.</div></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="ppanel">
+      <div class="ptoolbar no-print">
+        <span class="ptitle">Stock List</span>
+        <span class="toolbar-control search-control"><span class="clbl">Search</span><input id="searchBox" type="search" placeholder="SKU, name, package size..." oninput="onSearch(this.value)"></span>
+        <span class="toolbar-control temp-control"><span class="clbl">Temperature</span><select id="tempFilterList" onchange="onTempFilter(this.value)"><option value="all">All storage conditions</option><option value="4C">4 &deg;C</option><option value="-20C">&minus;20 &deg;C</option><option value="RT">RT</option><option value="missing">Missing/manual dimensions</option></select></span>
+        <span class="toolbar-control sort-control"><span class="clbl">Sort</span><select id="sortModeList" onchange="onSortMode(this.value)"><option value="import">Import order</option><option value="sku">SKU A-Z</option><option value="name">Name A-Z</option><option value="temp">Storage condition</option><option value="qtyDesc">Storage quantity descending</option><option value="qtyAsc">Storage quantity ascending</option><option value="missingFirst">Missing area first</option></select></span>
+        <button class="btn btn-out template-btn" onclick="downloadTemplate()">Stock List Template</button>
+        <button class="btn btn-out import-btn" onclick="document.getElementById('importFile').click()">&#128193; Stock List Import</button><input id="importFile" type="file" accept=".xlsx,.xls,.xltx,.csv,.json" onchange="handleImportFile(this.files[0])">
+        <button class="btn btn-green add-btn" onclick="addRow()">+ Add Product</button>
+        <button class="btn btn-red clear-btn" onclick="clearAll()">&#128465; Clear</button>
+      </div>
+      <div class="twrap"><table id="productTable"><thead id="productHead"></thead><tbody id="productBody"></tbody></table></div>
+    </div>
+    <div class="vpanel">
+      <div class="vtabs no-print">
+        <div class="vtab active" id="tab4" onclick="switchTab('4C')"><span class="tdot"></span>🧊 4 °C</div>
+        <div class="vtab" id="tab20" onclick="switchTab('-20C')"><span class="tdot"></span>❄️ −20 °C</div>
+        <div class="vtab" id="tabRT" onclick="switchTab('RT')"><span class="tdot"></span>🌡️ RT</div>
+        <div class="vtab" id="tabBins" onclick="switchTab('bins')"><span class="tdot"></span>📦 Bins</div>
+      </div>
+      <div class="vcontent" id="vcontent"></div>
+    </div>
+  </div>
+
+  <div class="sbar">
+    <div class="kpi"><div class="klbl">Product lines</div><div class="kval" id="kRows">0</div><div class="ksub">active</div></div><div class="sdiv"></div>
+    <div class="kpi"><div class="klbl">Occupied surface</div><div class="kval" id="kArea">0</div><div class="ksub" id="kAreaUnit">cm² total</div></div><div class="sdiv"></div>
+    <div class="kpi"><div class="klbl">Appliances</div><div class="kval" id="kAppliances">0</div><div class="ksub">auto-calculated</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Stock value</div><div class="kval" id="kStockValue">n/a</div><div class="ksub">Layout Qty x price</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Weekly revenue</div><div class="kval" id="kWeeklyRevenue">n/a</div><div class="ksub" id="kWeeklyBasis">mode factor</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Annual revenue</div><div class="kval" id="kAnnualRevenue">n/a</div><div class="ksub" id="kAnnualBasis">mode based</div></div><div class="sdiv"></div>
+    <div class="kpi"><div class="klbl">Missing dimensions</div><div class="kval" id="kMissing">0</div><div class="ksub">package size not mapped</div></div><div class="sdiv"></div>
+    <div class="kpi"><div class="klbl">Max utilization</div><div class="kval" id="kMaxUtil">0%</div><div class="ksub">highest device</div></div>
+    <div style="flex:1"></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
+  </div>
+
+  <details class="feature-drawer no-print">
+    <summary>Calculation Notes</summary>
+    <div class="feature-drawer-body">
+      <p><strong>Balanced planning:</strong> Package Size is looked up in the stored size table. If the size is missing, the required surface can be entered in the red Manual area cell. The calculation selection in the Premier control bar determines whether Stock Max / Proposal or calculated demand drives the displayed storage quantity and the surface planning. Product search, temperature filter, and sorting are in the Stock List header. The appliance selection opens when clicking the icons under “Calculated appliances”; 🧊 is 4 °C, ❄️ is −20 °C, and 🌡️ is RT / room temperature. The Region Picker controls both device pool and visible units: EMEA displays cm/cm², NA displays in/in² while calculations remain internally based on cm². A maximum of 90% of the calculated interior surface is used so products remain accessible.</p>
+      <p><strong>Package lookup:</strong> The tool uses the Excel table “Content amount sizes”: Package Size → smallest surface in cm². For NA display and manual entry, these values are converted to in² without changing the internal calculation basis.</p>
+      <p><strong>Stock area:</strong> Occupied surface = unit surface × Layout Qty. Layout Qty is calculated from Annual Consumption × selected weeks in demand mode, or uses Stock Max in Proposal / Stock Max mode. RT rows stay visible in the stock list. By default, customer-provided RT storage space is assumed and no refrigerator calculation is performed; enabling the RT checkbox shows a rough refrigerator-equivalent surface comparison.</p>
+      <p><strong>Appliance count:</strong> The tool uses the Region/Temperature/device-size profile and adds as many appliances as needed until the complete required product surface is covered. In automatic mode it minimizes the number of appliances across all current catalog models by upgrading smaller models to larger models before adding another unit. Legacy Excel devices can be selected manually; a selected appliance model is used exclusively. Products may be split across multiple appliances and shelves. A fixed maximum filling level of 90% per appliance and shelf/drawer keeps products reachable.</p>
+      <p><strong>Device assignment:</strong> Items are distributed evenly across appliances and then shelf/drawer-balanced. Click a Shelf/Drawer in the right overview to show or hide the products stored there.</p>
+      <p><strong>Demand/revenue:</strong> In Calculate demand quantity, Jahresumsatz stays based on Jahresmenge × Preis; Wochenumsatz is reduced by the selected Bedarf-week factor. In Stock Max/Vorgabe, Stock Max is treated as the stock quantity for the selected Proposal timeframe, so annual and weekly revenue both change with that factor.</p>
+      <p><strong>Bins:</strong> The Bin tab shows the reference bin dimensions from the Excel workbook. Bin dimensions are not used in the Excel appliance-count formula.</p>
+    </div>
+  </details>
+</div>
+<div id="toast"></div>
+<datalist id="sizeList"></datalist>
+<script>
+'use strict';
+const EXCEL_DATA = {"contentSizes":[{"size":"0.75 mL","depth":3.18,"width":5.72,"height":5.08,"surface":18.1896,"volume":92.403168,"note":""},{"size":"1 kit","depth":11.516359999999999,"width":1.0033,"height":13.8811,"surface":11.554363988,"volume":160.3872819538268,"note":"can vary in sice"},{"size":"1 L","depth":18,"width":24,"height":7.87,"surface":188.88,"volume":3399.84,"note":""},{"size":"1 mL","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"1 x 1,000 ml","depth":9.270999999999999,"width":9.270999999999999,"height":21.871940000000002,"surface":85.95144099999999,"volume":1879.92476046554,"note":""},{"size":"1 x 5 mL","depth":6.51,"width":3.65,"height":3.65,"surface":13.3225,"volume":86.729475,"note":""},{"size":"1,000 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"1,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"1.5 mL","depth":4.7752,"width":3.175,"height":5.7912,"surface":15.161259999999999,"volume":87.801888912,"note":""},{"size":"10 gels","depth":13.34,"width":15.24,"height":10.8,"surface":164.592,"volume":2195.6572800000004,"note":"can vary in sice"},{"size":"10 mg","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"10 mL","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":""},{"size":"10 plates","depth":10.243820000000001,"width":14.8717,"height":13.44676,"surface":152.343017894,"volume":2048.5199992963235,"note":"can vary in sice"},{"size":"10 preps","depth":23.2,"width":21.3,"height":21.8,"surface":464.34000000000003,"volume":10772.688,"note":""},{"size":"10 stacks","depth":11.43,"width":12.7,"height":17.83,"surface":145.161,"volume":2588.22063,"note":""},{"size":"10 x 1 mL","depth":7.78,"width":8.1,"height":5.24,"surface":42.444,"volume":330.21432000000004,"note":""},{"size":"10 x 50 mL","depth":11.43,"width":6.99,"height":14.61,"surface":79.8957,"volume":1167.276177,"note":""},{"size":"10 x 500 mL","depth":38.1,"width":22.23,"height":15.88,"surface":353.0124,"volume":13449.772440000002,"note":""},{"size":"10,000 units","depth":5.6896,"width":4.8006,"height":3.048,"surface":14.6322288,"volume":83.25152898048002,"note":""},{"size":"100 &micro;g","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":""},{"size":"100 &micro;L","depth":5.588000000000001,"width":4.572,"height":3.048,"surface":13.935456,"volume":77.87132812800002,"note":""},{"size":"100 assays","depth":24.13,"width":14.3002,"height":3.8608000000000002,"surface":55.210212160000005,"volume":1332.2224194208002,"note":""},{"size":"100 covers","depth":2.54,"width":14.92,"height":8.73,"surface":37.8968,"volume":330.839064,"note":""},{"size":"100reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":75.896,"note":""},{"size":"100 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"100 tests","depth":1.6,"width":1.6,"height":6.35,"surface":2.5600000000000005,"volume":16.256000000000004,"note":""},{"size":"100 mL","depth":5,"width":5,"height":10,"surface":25,"volume":250,"note":""},{"size":"100 units","depth":5.842,"width":4.826,"height":2.286,"surface":11.032236,"volume":64.45032271199999,"note":""},{"size":"100 g","depth":5.3340000000000005,"width":4.318,"height":15.24,"surface":23.032212,"volume":34909.12020776208,"note":""},{"size":"1000 mL","depth":12.8,"width":8.8,"height":17.8,"surface":112.64000000000001,"volume":2004.9920000000004,"note":""},{"size":"125 mL","depth":4.572,"width":3.048,"height":9.398000000000001,"surface":13.935456,"volume":130.96541548800002,"note":""},{"size":"15 ml","depth":2.54,"width":2.54,"height":5.87,"surface":6.4516,"volume":37.870892,"note":""},{"size":"2 x 250 &micro;L","depth":5.6642,"width":4.8006,"height":3.2004,"surface":15.363840240000002,"volume":87.02386388740801,"note":""},{"size":"2 x 250 µL","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"2 x 500 µL","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"2,000 units","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":null,"note":""},{"size":"2,500 reactions","depth":8,"width":7.9,"height":5.2,"surface":41.080000000000005,"volume":328.64000000000004,"note":""},{"size":"20 mL","depth":4.13,"width":4.13,"height":7.62,"surface":17.0569,"volume":129.973578,"note":""},{"size":"20 plates","depth":18.288,"width":14.478000000000002,"height":13.462,"surface":194.902836,"volume":3564.3830647680006,"note":""},{"size":"20 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"20 x 100 mL","depth":5.72,"width":5.72,"height":9.84,"surface":32.718399999999995,"volume":321.9490559999999,"note":""},{"size":"20,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"200 mL","depth":6.19,"width":6.19,"height":13.97,"surface":38.316100000000006,"volume":535.275917,"note":""},{"size":"200 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"200 units","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"25 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"250 &micro;L","depth":5.7912,"width":4.8768,"height":3.175,"surface":15.48384,"volume":89.670014208,"note":""},{"size":"250 µL","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"250 mL","depth":14,"width":5.8,"height":20.5,"surface":81.2,"volume":1664.6000000000001,"note":""},{"size":"250 preps","depth":21.3,"width":15.4,"height":21.8,"surface":328.02000000000004,"volume":7150.836000000001,"note":""},{"size":"250 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"250 strips","depth":26.009600000000002,"width":23.012400000000003,"height":8.9916,"surface":206.91829584000004,"volume":74129328.83615926,"note":""},{"size":"3,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"30 mL","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"300 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"300 units","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"4 x 1 mL","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"4 x 2,500 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"4,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"400 &micro;L","depth":8.89,"width":7.62,"height":1.016,"surface":7.74192,"volume":68.82566880000002,"note":""},{"size":"400 assays","depth":17.043400000000002,"width":1.45796,"height":26.423620000000003,"surface":24.848595464000002,"volume":656.5898440744598,"note":""},{"size":"400 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"400 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"5 mg","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":""},{"size":"5 mL","depth":4.318,"width":4.318,"height":4.318,"surface":18.645123999999996,"volume":80.50964543199997,"note":""},{"size":"5 x 1 mL","depth":1.59,"width":9.05,"height":5.4,"surface":14.389500000000002,"volume":77.70330000000001,"note":"assumed"},{"size":"5 x 1.0 mL","depth":1.59,"width":9.05,"height":5.4,"surface":14.389500000000002,"volume":77.70330000000001,"note":""},{"size":"5 x 10,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"5 x 2 mL","depth":5.8,"width":10.7,"height":7.3,"surface":62.059999999999995,"volume":453.03799999999995,"note":""},{"size":"5 x 4,000 units","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"5 x 50 &micro;g","depth":8.9,"width":3.2,"height":5.4,"surface":17.28,"volume":153.79200000000003,"note":""},{"size":"5 x 50 µg","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"5,000 units","depth":4.7752,"width":3.1242,"height":5.7912,"surface":14.91867984,"volume":86.397058689408,"note":""},{"size":"50 &micro;g","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"50 µg","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"50 mL","depth":3.97,"width":3.97,"height":8.26,"surface":15.760900000000001,"volume":130.185034,"note":""},{"size":"50 preps","depth":21.3,"width":11.6,"height":14.5,"surface":168.2,"volume":3582.6600000000003,"note":""},{"size":"50 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"50 slides","depth":13.49,"width":11.43,"height":6.03,"surface":68.9229,"volume":929.769921,"note":""},{"size":"500 &micro;L","depth":3.18,"width":5.72,"height":5.08,"surface":18.1896,"volume":92.403168,"note":""},{"size":"500 g","depth":11.938,"width":7.8740000000000006,"height":21.843999999999998,"surface":93.999812,"volume":2053.3318933279998,"note":""},{"size":"500 mL","depth":7,"width":10,"height":15.5,"surface":70,"volume":1085,"note":""},{"size":"500 reactions","depth":1.75,"width":9.05,"height":5.56,"surface":15.837500000000002,"volume":88.0565,"note":""},{"size":"500 units","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"6 x 1 L","depth":13.49,"width":7.78,"height":17.78,"surface":104.9522,"volume":1866.0501160000001,"note":""},{"size":"6 x 1,000 mL","depth":13.49,"width":7.78,"height":17.78,"surface":104.9522,"volume":1866.0501160000001,"note":""},{"size":"750 reactions","depth":null,"width":null,"height":null,"surface":0,"volume":null,"note":""},{"size":"80 assays","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":""},{"size":"800 reactions","depth":8.9,"width":1.6,"height":5.4,"surface":8.64,"volume":76.89600000000002,"note":""},{"size":"Case of 200","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":""},{"size":"EA 1 ea","depth":null,"width":null,"height":null,"surface":null,"volume":null,"note":"can vary in sice"}],"devices":{"NA":{"4C":[{"model":"TSV05RPSA","depth":44.5,"width":50.8,"height":70.5,"area":6273.799999999999,"compartments":[{"label":"Shelf 1","model":"TSV05RPSA -Shelf 1","depth":44.5,"width":50.8,"height":3,"area":2260.6},{"label":"Shelf 2","model":"TSV05RPSA -Shelf 2","depth":44.5,"width":50.8,"height":3,"area":2260.6},{"label":"Shelf 3","model":"TSV05RPSA -Shelf 3","depth":34.5,"width":50.8,"height":23.95,"area":1752.6}],"region":"NA","temp":"4C","legacy":false,"centerTypes":["Express","Standard"],"variant":"Excel storage device"}],"-20C":[{"model":"THERMOFREEZER","depth":38.1,"width":45.72,"height":65,"area":4654.8294000000005,"compartments":[{"label":" Shelf 1","model":"THERMOFREEZER- Shelf 1","depth":38.1,"width":45.72,"height":23.5,"area":1741.932},{"label":" Shelf 2","model":"THERMOFREEZER- Shelf 2","depth":38.1,"width":45.72,"height":23.5,"area":1741.932},{"label":" Shelf 3","model":"THERMOFREEZER- Shelf 3","depth":27.94,"width":41.91,"height":19.68,"area":1170.9654}],"region":"NA","temp":"-20C","legacy":false,"centerTypes":["Express","Standard"],"variant":"Excel storage device"}]},"EMEA":{"4C":[{"model":"TSE08CSV","variant":"Stackable Extra 77 L refrigerator side","centerTypes":["Express"],"temp":"4C","capacityL":77,"depth":49.0,"width":48.3,"height":62.0,"shelves":2,"area":4733.4,"compartments":[{"label":"Shelf 1","model":"TSE08CSV - Shelf 1","depth":49.0,"width":48.3,"height":31.0,"area":2366.7},{"label":"Shelf 2","model":"TSE08CSV - Shelf 2","depth":49.0,"width":48.3,"height":31.0,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE08CSV","note":"TSE08CSV combo: each temperature side uses one 77 L interior; 4 shelves total = 2 shelves per 4C / -20C cabinet.","region":"EMEA","legacy":false},{"model":"TSE0405SV","variant":"Underbench 77 L refrigerator","centerTypes":["Standard"],"temp":"4C","capacityL":77,"depth":49.0,"width":48.3,"height":62.0,"shelves":2,"area":4733.4,"compartments":[{"label":"Shelf 1","model":"TSE0405SV - Shelf 1","depth":49.0,"width":48.3,"height":31.0,"area":2366.7},{"label":"Shelf 2","model":"TSE0405SV - Shelf 2","depth":49.0,"width":48.3,"height":31.0,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE0405SV","note":"","region":"EMEA","legacy":false},{"model":"TSE1205SV","variant":"Mid 266 L refrigerator","centerTypes":["Standard"],"temp":"4C","capacityL":266,"depth":48.3,"width":49.0,"height":159.5,"shelves":5,"area":11833.5,"compartments":[{"label":"Shelf 1","model":"TSE1205SV - Shelf 1","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 2","model":"TSE1205SV - Shelf 2","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 3","model":"TSE1205SV - Shelf 3","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 4","model":"TSE1205SV - Shelf 4","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 5","model":"TSE1205SV - Shelf 5","depth":48.3,"width":49.0,"height":31.9,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE1205SV","note":"","region":"EMEA","legacy":false},{"model":"TSE2205SV","variant":"Large 564 L refrigerator","centerTypes":["Standard"],"temp":"4C","capacityL":564,"depth":70.0,"width":59.6,"height":150.5,"shelves":4,"area":16688.0,"compartments":[{"label":"Shelf 1","model":"TSE2205SV - Shelf 1","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 2","model":"TSE2205SV - Shelf 2","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 3","model":"TSE2205SV - Shelf 3","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 4","model":"TSE2205SV - Shelf 4","depth":70.0,"width":59.6,"height":37.625,"area":4172.0}],"source":"https://www.thermofisher.com/order/catalog/product/TSE2205SV","note":"","region":"EMEA","legacy":false},{"model":"SFTsg 1501","variant":"Legacy Excel undercounter refrigerator / drawers","centerTypes":["Express","Standard"],"temp":"4C","depth":38.0,"width":33.8,"height":61.0,"shelves":3,"area":3211.0,"legacy":true,"compartments":[{"label":"Drawer 1","model":"SFTsg 1501 - Drawer 1","depth":38.0,"width":33.8,"height":25.5,"area":1284.4},{"label":"Drawer 2","model":"SFTsg 1501 - Drawer 2","depth":38.0,"width":33.8,"height":25.5,"area":1284.4},{"label":"Drawer 3","model":"SFTsg 1501 - Drawer 3","depth":19.0,"width":33.8,"height":10.0,"area":642.2}],"source":"Undercounter Calculator NA EMEA.xltx / Storage devices","note":"Legacy Excel device. Available for manual selection; automatic planning prefers current Thermo Fisher TSE devices.","region":"EMEA"}],"-20C":[{"model":"TSE08CSV","variant":"Stackable Extra 77 L freezer side","centerTypes":["Express"],"temp":"-20C","capacityL":77,"depth":49.0,"width":48.3,"height":62.0,"shelves":2,"area":4733.4,"compartments":[{"label":"Shelf 1","model":"TSE08CSV - Shelf 1","depth":49.0,"width":48.3,"height":31.0,"area":2366.7},{"label":"Shelf 2","model":"TSE08CSV - Shelf 2","depth":49.0,"width":48.3,"height":31.0,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE08CSV","note":"TSE08CSV combo: each temperature side uses one 77 L interior; 4 shelves total = 2 shelves per 4C / -20C cabinet.","region":"EMEA","legacy":false},{"model":"TSE0420FV","variant":"Underbench 77 L freezer","centerTypes":["Standard"],"temp":"-20C","capacityL":77,"depth":49.0,"width":48.3,"height":62.0,"shelves":2,"area":4733.4,"compartments":[{"label":"Shelf 1","model":"TSE0420FV - Shelf 1","depth":49.0,"width":48.3,"height":31.0,"area":2366.7},{"label":"Shelf 2","model":"TSE0420FV - Shelf 2","depth":49.0,"width":48.3,"height":31.0,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE0420FV","note":"","region":"EMEA","legacy":false},{"model":"TSE1220FV","variant":"Mid 266 L freezer","centerTypes":["Standard"],"temp":"-20C","capacityL":266,"depth":48.3,"width":49.0,"height":159.5,"shelves":5,"area":11833.5,"compartments":[{"label":"Shelf 1","model":"TSE1220FV - Shelf 1","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 2","model":"TSE1220FV - Shelf 2","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 3","model":"TSE1220FV - Shelf 3","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 4","model":"TSE1220FV - Shelf 4","depth":48.3,"width":49.0,"height":31.9,"area":2366.7},{"label":"Shelf 5","model":"TSE1220FV - Shelf 5","depth":48.3,"width":49.0,"height":31.9,"area":2366.7}],"source":"https://www.thermofisher.com/order/catalog/product/TSE1220FV","note":"","region":"EMEA","legacy":false},{"model":"TSE2220FV","variant":"Large 564 L freezer","centerTypes":["Standard"],"temp":"-20C","capacityL":564,"depth":70.0,"width":59.6,"height":150.5,"shelves":4,"area":16688.0,"compartments":[{"label":"Shelf 1","model":"TSE2220FV - Shelf 1","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 2","model":"TSE2220FV - Shelf 2","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 3","model":"TSE2220FV - Shelf 3","depth":70.0,"width":59.6,"height":37.625,"area":4172.0},{"label":"Shelf 4","model":"TSE2220FV - Shelf 4","depth":70.0,"width":59.6,"height":37.625,"area":4172.0}],"source":"https://www.thermofisher.com/order/catalog/product/TSE2220FV","note":"","region":"EMEA","legacy":false},{"model":"98F-AEV-TS","variant":"Legacy Excel undercounter freezer","centerTypes":["Express","Standard"],"temp":"-20C","depth":44.0,"width":42.0,"height":65.0,"shelves":3,"area":5544.0,"legacy":true,"compartments":[{"label":"Shelf 1","model":"98F-AEV-TS - Shelf 1","depth":44.0,"width":42.0,"height":21.66,"area":1848.0},{"label":"Shelf 2","model":"98F-AEV-TS - Shelf 2","depth":44.0,"width":42.0,"height":21.66,"area":1848.0},{"label":"Shelf 3","model":"98F-AEV-TS - Shelf 3","depth":44.0,"width":42.0,"height":21.66,"area":1848.0}],"source":"Undercounter Calculator NA EMEA.xltx / Storage devices","note":"Legacy Excel device. Available for manual selection; automatic planning prefers current Thermo Fisher TSE devices.","region":"EMEA"}]}},"bins":[{"region":"NA","temp":"4°C, -20°C, RT","model":"30220S / 0519","depth":18.73,"width":10.48,"height":7.62,"footprint":196.2904},{"region":"NA","temp":"4°C, -20°C, RT","model":"COL011240 / 0120","depth":27.94,"width":13.97,"height":12.7,"footprint":390.32180000000005},{"region":"NA","temp":"4°C, -20°C, RT","model":"COL017603 / 1021","depth":19.05,"width":10.16,"height":7.62,"footprint":193.548},{"region":"NA","temp":"4°C, -20°C, RT","model":"WB184810CL / 1211","depth":10.48,"width":13.65,"height":7.62,"footprint":143.05200000000002},{"region":"NA","temp":"4°C, -20°C, RT","model":"WB184813CL / 1211","depth":27.94,"width":27.62,"height":12.7,"footprint":771.7028},{"region":"NA","temp":"4°C, -20°C, RT","model":"WB188015CL / 1211","depth":13.97,"width":37.47,"height":12.7,"footprint":523.4559}],"sampleRows":[{"sku":"23225","name":"Thermo Scientific™ Pierce™ BCA Protein Assay Kits","packageSize":"1 L","stockMax":1,"temperature":"4C","note":""},{"sku":"B49","name":"Tampon TAE 50X 1L","packageSize":"1 L","stockMax":1,"temperature":"-20C","note":""}]};
+
+const STORAGE_KEY = 'sc_express_standard_layouter_v4';
+const LEGACY_STORAGE_KEY = 'sc_express_standard_layouter_v1';
+const TEMP_LABEL = {'4C':'4 \u00b0C','-20C':'\u221220 \u00b0C','RT':'RT'};
+const TEMP_ICON = {'4C':'\uD83E\uDDCA','-20C':'\u2744\uFE0F','RT':'\uD83C\uDF21\uFE0F'};
+const inputColumns = [
+  {key:'sku', label:'SKU', width:'105px'},
+  {key:'name', label:'Name', width:'220px'},
+  {key:'packageSize', label:'Package Size', width:'125px'},
+  {key:'manualUnitSurface', label:'Area / unit', width:'118px', num:true, manualSurface:true},
+  {key:'stockMax', label:'Stock Max', width:'82px', num:true},
+  {key:'annualConsumption', label:'Annual demand', width:'95px', num:true},
+  {key:'unitPrice', label:'Unit price', width:'90px', num:true},
+  {key:'temperature', label:'Storage condition', width:'112px', select:true},
+  {key:'note', label:'Notes', width:'145px'}
+];
+let importedRows = null;
+let projectImported = false;
+let cachedStateFound = false;
+let state = {centerType:'Standard', region:'EMEA', fillTarget:0.90, accessReserve:0, calcMode:'stockMax', needFor:'4', needWeeks:4, proposalWeeks:4, currency:'EUR', tempFilter:'all', search:'', sortMode:'import', deviceChoices:{'4C':'auto','-20C':'auto'}, deviceOverrides:{'4C':{},'-20C':{}}, rtUseAppliances:false, tab:'4C', projectName:'', rows:[]};
+let activeDevicePanel = null;
+let calcCache = null;
+let saveTimer = null;
+
+
+const CURRENCY_OPTIONS = [
+  {code:'EUR', symbol:'€', label:'€ EUR — Euro area (AT, BE, CY, DE, EE, ES, FI, FR, GR, HR, IE, IT, LT, LU, LV, MT, NL, PT, SI, SK)'},
+  {code:'BGN', symbol:'лв', label:'лв BGN — Bulgaria (BG)'},
+  {code:'CZK', symbol:'Kč', label:'Kč CZK — Czechia (CZ)'},
+  {code:'DKK', symbol:'kr', label:'kr DKK — Denmark (DK)'},
+  {code:'HUF', symbol:'Ft', label:'Ft HUF — Hungary (HU)'},
+  {code:'PLN', symbol:'zł', label:'zł PLN — Poland (PL)'},
+  {code:'RON', symbol:'lei', label:'lei RON — Romania (RO)'},
+  {code:'SEK', symbol:'kr', label:'kr SEK — Sweden (SE)'},
+  {code:'USD', symbol:'$', label:'$ USD — United States (US)'}
+];
+function normalizeCurrencyCode(v){
+  const raw=String(v||'').trim();
+  if(!raw) return regionKey()==='NA'?'USD':'EUR';
+  const upper=raw.toUpperCase();
+  const byCode=CURRENCY_OPTIONS.find(c=>c.code===upper);
+  if(byCode) return byCode.code;
+  const bySymbol=CURRENCY_OPTIONS.find(c=>c.symbol===raw || raw.startsWith(c.symbol+' ') || raw.includes(' '+c.code));
+  return bySymbol?bySymbol.code:(raw==='$'?'USD':'EUR');
+}
+function currencyInfo(){const code=normalizeCurrencyCode(state.currency); return CURRENCY_OPTIONS.find(c=>c.code===code)||CURRENCY_OPTIONS[0];}
+function currencyDisplayLabel(){const c=currencyInfo(); return c.symbol+' '+c.code;}
+function defaultCurrencyForRegion(region){return String(region||'EMEA').toUpperCase()==='NA'?'USD':'EUR';}
+function orderedCurrencies(){
+  const usd=CURRENCY_OPTIONS.find(c=>c.code==='USD');
+  const rest=CURRENCY_OPTIONS.filter(c=>c.code!=='USD');
+  return regionKey()==='NA' ? [usd,...rest].filter(Boolean) : rest.concat(usd? [usd] : []);
+}
+function syncCurrencyDropdowns(){
+  const selected=normalizeCurrencyCode(state.currency);
+  ['currency','s_currency'].forEach(id=>{
+    const el=document.getElementById(id);
+    if(!el) return;
+    if(el.tagName==='SELECT'){
+      el.innerHTML=orderedCurrencies().map(c=>`<option value="${attr(c.code)}">${escapeHtml(c.label)}</option>`).join('');
+      el.value=selected;
+    } else {
+      el.value=currencyInfo().symbol;
+    }
+  });
+}
+
+function escapeHtml(v){return String(v==null?'':v).replace(/[&<>"']/g, ch=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));}
+function attr(v){return escapeHtml(v).replace(/`/g,'&#96;');}
+function clamp(n,min,max){return Math.max(min,Math.min(max,n));}
+function toNumber(v){if(typeof v==='number') return Number.isFinite(v)?v:NaN; const s=String(v??'').trim().replace(/\s/g,'').replace(',','.'); if(!s) return NaN; const n=Number(s); return Number.isFinite(n)?n:NaN;}
+function fmtFlex(n,d=1){return Number.isFinite(n)?n.toLocaleString(undefined,{maximumFractionDigits:d}):'n/a';}
+function pct(n){return Number.isFinite(n)?Math.round(n*100)+'%':'n/a';}
+function currencyLabel(){return currencyInfo().symbol;}
+function formatMoney(n){return Number.isFinite(n)?currencyLabel()+' '+n.toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2}):'n/a';}
+
+const CM2_PER_IN2 = 6.4516;
+const CM_PER_IN = 2.54;
+function isNaRegion(){return regionKey()==='NA';}
+function areaUnit(){return isNaRegion()?'in²':'cm²';}
+function areaUnitPlain(){return isNaRegion()?'in2':'cm2';}
+function lengthUnit(){return isNaRegion()?'in':'cm';}
+function areaToDisplay(cm2){if(cm2===''||cm2==null) return NaN; const n=Number(cm2); return Number.isFinite(n)?(isNaRegion()?n/CM2_PER_IN2:n):NaN;}
+function areaFromDisplay(v){const n=toNumber(v); return Number.isFinite(n)?(isNaRegion()?n*CM2_PER_IN2:n):NaN;}
+function areaFromDisplayUnit(v,unit){const n=toNumber(v); if(!Number.isFinite(n)) return NaN; return String(unit||'').toLowerCase().includes('in')?n*CM2_PER_IN2:n;}
+function lengthToDisplay(cm){if(cm===''||cm==null) return NaN; const n=Number(cm); return Number.isFinite(n)?(isNaRegion()?n/CM_PER_IN:n):NaN;}
+function fmtAreaValue(cm2,d=1){const n=areaToDisplay(cm2); return Number.isFinite(n)?fmtFlex(n,d):'n/a';}
+function fmtArea(cm2,d=1){return fmtAreaValue(cm2,d)+' '+areaUnit();}
+function fmtLengthValue(cm,d=2){const n=lengthToDisplay(cm); return Number.isFinite(n)?fmtFlex(n,d):'n/a';}
+function manualSurfaceInputValue(v){const n=toNumber(v); return Number.isFinite(n)&&n>0?String(Math.round(areaToDisplay(n)*1000)/1000):'';}
+function columnLabel(c){return c && c.manualSurface ? areaUnit()+' / unit' : (c?.label||'');}
+function displayAreaHeader(base){return base+' '+areaUnit();}
+function toast(msg){const el=document.getElementById('toast'); if(!el) return; el.textContent=msg; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),2600);}
+function normalizeText(s){return String(s??'').toLowerCase().replace(/&micro;|&mu;/g,'\u00b5').replace(/micro/g,'\u00b5').replace(/[\u00b0]/g,'').replace(/\u2212/g,'-').replace(/\s+/g,' ').trim();}
+function normalizeSize(s){return normalizeText(s).replace(/&nbsp;/g,' ').replace(/\s+/g,' ').trim();}
+function canonicalTemp(v){const s=normalizeText(v); if(!s) return ''; if(s.includes('-20')||s.includes('minus20')||s.includes('freez')||s.includes('frozen')||s.includes('gefrier')) return '-20C'; if(s==='rt'||s.includes('room')||s.includes('ambient')||s.includes('raumtemperatur')||s.includes('zimmer')||s.includes('room temp')) return 'RT'; if(s.includes('4')||s.includes('2-8')||s.includes('fridge')||s.includes('cool')||s.includes('kuehl')||s.includes('k\u00fchl')) return '4C'; return s.toUpperCase();}
+function isActive(row){return inputColumns.some(c=>String(row?.[c.key]??'').trim()!=='');}
+function defaultRow(temp){return {sku:'',name:'',packageSize:'',manualUnitSurface:'',stockMax:1,annualConsumption:'',unitPrice:'',temperature:temp||state.tab||'4C',note:''};}
+function normalizeRow(row){const base=defaultRow(canonicalTemp(row?.temperature)||'4C'); return {...base,...row,temperature:canonicalTemp(row?.temperature)||base.temperature};}
+function validTemps(){return ['4C','-20C','RT'];}
+
+const sizeMap = new Map();
+EXCEL_DATA.contentSizes.forEach(s=>{sizeMap.set(normalizeSize(s.size), s);});
+function findSize(size){const key=normalizeSize(size); if(sizeMap.has(key)) return sizeMap.get(key); const alt=key.replace(/\u00b5/g,'&micro;'); if(sizeMap.has(alt)) return sizeMap.get(alt); const compact=key.replace(/\s/g,''); for(const [k,v] of sizeMap) if(k.replace(/\s/g,'')===compact) return v; return null;}
+
+function listDeviceEntries(entry){
+  if(!entry) return [];
+  return Array.isArray(entry) ? entry.slice() : [entry];
+}
+function regionKey(){return String(state.region||'EMEA').toUpperCase()==='NA'?'NA':'EMEA';}
+function allDeviceCandidates(temp, includeLegacy=true){
+  const out=[];
+  Object.entries(EXCEL_DATA.devices||{}).forEach(([region,temps])=>{
+    const entry=(temps||{})[temp];
+    listDeviceEntries(entry).forEach(d=>{
+      if(!d || !d.model) return;
+      out.push({...d, region:d.region||region, temp:d.temp||temp, legacy:!!d.legacy});
+    });
+  });
+  const seen=new Set();
+  return out.filter(d=>{
+    if(!includeLegacy && d.legacy) return false;
+    const key=[d.region||'', d.temp||temp, d.model||'', d.variant||''].join('|').toLowerCase();
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return usableArea(d)>0;
+  }).sort((a,b)=>usableArea(a)-usableArea(b)||String(a.model).localeCompare(String(b.model)));
+}
+function regionalDeviceCandidates(temp, includeLegacy=false){
+  const region=regionKey();
+  const regionData=(EXCEL_DATA.devices||{})[region]||{};
+  const out=[];
+  listDeviceEntries(regionData[temp]).forEach(d=>{
+    if(!d || !d.model) return;
+    out.push({...d, region:d.region||region, temp:d.temp||temp, legacy:!!d.legacy});
+  });
+  const seen=new Set();
+  return out.filter(d=>{
+    if(!includeLegacy && d.legacy) return false;
+    const key=[d.region||region, d.temp||temp, d.model||'', d.variant||''].join('|').toLowerCase();
+    if(seen.has(key)) return false;
+    seen.add(key);
+    return usableArea(d)>0;
+  }).sort((a,b)=>usableArea(a)-usableArea(b)||String(a.model).localeCompare(String(b.model)));
+}
+function getDeviceCandidates(temp){
+  // Device pools are region-specific: NA uses only the NA standard devices;
+  // EMEA uses the four current TSE models for the selected temperature.
+  const current=regionalDeviceCandidates(temp,false);
+  if(current.length) return current;
+  return regionalDeviceCandidates(temp,true);
+}
+function getDeviceChoice(temp){
+  const choices=state.deviceChoices || {};
+  return choices[temp] || 'auto';
+}
+function deviceOptionCatalog(temp){
+  return getDeviceCandidates(temp);
+}
+function effectiveDeviceChoice(temp){
+  const choice=getDeviceChoice(temp);
+  const candidates=deviceOptionCatalog(temp);
+  if(choice==='auto') return 'auto';
+  return candidates.some(d=>d.model===choice)?choice:'auto';
+}
+function getEffectiveDeviceCandidates(temp){
+  const choice=effectiveDeviceChoice(temp);
+  if(choice==='auto') return getDeviceCandidates(temp);
+  const filtered=deviceOptionCatalog(temp).filter(d=>d.model===choice);
+  return filtered.length?filtered:getDeviceCandidates(temp);
+}
+function normalizeDeviceOverrides(){
+  state.deviceOverrides = {
+    '4C': {...((state.deviceOverrides||{})['4C']||{})},
+    '-20C': {...((state.deviceOverrides||{})['-20C']||{})}
+  };
+}
+function deviceOverrideModel(temp,index){
+  if(effectiveDeviceChoice(temp)!=='auto') return '';
+  normalizeDeviceOverrides();
+  const raw=state.deviceOverrides[temp]?.[String(index)] || '';
+  const candidates=deviceOptionCatalog(temp);
+  return candidates.some(d=>d.model===raw) ? raw : '';
+}
+function overriddenDeviceForIndex(temp,index,defaultDevice){
+  const model=deviceOverrideModel(temp,index);
+  if(!model) return defaultDevice;
+  const d=deviceOptionCatalog(temp).find(x=>x.model===model);
+  return d || defaultDevice;
+}
+function deviceChangeSelectHtml(d,plan){
+  if(effectiveDeviceChoice(plan.temp)!=='auto') return '';
+  const candidates=deviceOptionCatalog(plan.temp);
+  if(candidates.length<=1) return '';
+  const current=d.device?.model || '';
+  const options=['<option value="">Change</option>','<option value="auto">Automatic for this unit</option>'].concat(candidates.map(x=>{
+    const suffix=x.model===current?' (current)':'';
+    return '<option value="'+attr(x.model)+'">'+escapeHtml(x.model+suffix)+'</option>';
+  })).join('');
+  return '<select class="device-change-select no-print" title="Change only this appliance model" aria-label="Change appliance model for device '+attr(d.index)+'" onchange="onDeviceOverride(\''+attr(plan.temp)+'\','+Number(d.index)+',this.value);this.value=\'\';">'+options+'</select>';
+}
+function deviceDescriptor(d){
+  const parts=[];
+  if(d.region) parts.push(d.region);
+  if(d.variant) parts.push(d.variant);
+  if(d.legacy) parts.push('Legacy Excel');
+  const area=usableArea(d);
+  if(Number.isFinite(area)&&area>0) parts.push(fmtArea(area,0)+' usable');
+  return parts.join(' · ');
+}
+function deviceChoiceLabel(temp){
+  const choice=effectiveDeviceChoice(temp);
+  const candidates=deviceOptionCatalog(temp);
+  if(choice==='auto') return 'Automatic: '+regionKey()+' device pool ('+candidates.length+' model'+(candidates.length===1?'':'s')+')';
+  const d=candidates.find(x=>x.model===choice);
+  return 'Use only '+choice+(d&&d.legacy?' (Legacy Excel)':'');
+}
+function syncDeviceSelectors(){
+  ['4C','-20C'].forEach(temp=>{
+    const id=temp==='4C'?'deviceChoice4C':'deviceChoice20C';
+    const el=document.getElementById(id);
+    if(!el) return;
+    const candidates=deviceOptionCatalog(temp);
+    const current=effectiveDeviceChoice(temp);
+    const autoText='Automatic: '+regionKey()+' device pool ('+candidates.length+' model'+(candidates.length===1?'':'s')+')';
+    el.innerHTML='<option value="auto">'+escapeHtml(autoText)+'</option>'+candidates.map(d=>{
+      const desc=deviceDescriptor(d);
+      const label='Use only '+d.model+(desc?' — '+desc:'');
+      return '<option value="'+attr(d.model)+'">'+escapeHtml(label)+'</option>';
+    }).join('');
+    el.value=current;
+  });
+  renderDevicePanel();
+}
+function devicePanelTitle(temp){
+  if(temp==='4C') return '4 °C appliance selection · '+regionKey();
+  if(temp==='-20C') return '−20 °C appliance selection · '+regionKey();
+  if(temp==='RT') return 'RT / room temperature';
+  return 'Appliance selection';
+}
+function renderDevicePanel(){
+  const panel=document.getElementById('devicePanel');
+  if(!panel) return;
+  const active=activeDevicePanel;
+  panel.classList.toggle('open', !!active);
+  document.querySelectorAll('.ubadge[data-panel]').forEach(btn=>btn.classList.toggle('active', btn.getAttribute('data-panel')===active));
+  [['4C','deviceSelector4C'],['-20C','deviceSelector20C'],['RT','deviceSelectorRT']].forEach(([temp,id])=>{
+    const el=document.getElementById(id); if(el) el.classList.toggle('active', active===temp);
+  });
+  setText('devicePanelTitle', devicePanelTitle(active));
+}
+function toggleDevicePanel(temp){activeDevicePanel = activeDevicePanel===temp ? null : temp; renderDevicePanel();}
+function closeDevicePanel(){activeDevicePanel=null; renderDevicePanel();}
+function deviceSelectionSummary(){return '4 °C '+deviceChoiceLabel('4C')+' · −20 °C '+deviceChoiceLabel('-20C');}
+function planningLimit(){return 0.90;}
+function usableArea(device){return (device?.area||0) * planningLimit();}
+function compartmentAreas(device){
+  const comps=(device?.compartments||[]).map(c=>Number(c.area)).filter(v=>Number.isFinite(v)&&v>0);
+  return comps.length ? comps.map(v=>v*planningLimit()) : [usableArea(device)];
+}
+function maxShelfArea(device){const areas=compartmentAreas(device); return areas.length?Math.max(...areas):0;}
+function canHoldUnit(device, unitSurface){
+  if(!Number.isFinite(unitSurface) || unitSurface<=0) return true;
+  return maxShelfArea(device)+1e-9 >= unitSurface;
+}
+function chooseDevice(temp,totalArea,minUnitSurface=0){
+  const all=getEffectiveDeviceCandidates(temp);
+  if(!all.length) return null;
+  const candidates=all.filter(d=>canHoldUnit(d,minUnitSurface));
+  const sorted=(candidates.length?candidates:all).slice().sort((a,b)=>usableArea(a)-usableArea(b));
+  if(!(totalArea>0)) return sorted[0];
+  return sorted.find(d=>usableArea(d)+1e-9>=totalArea) || sorted[sorted.length-1];
+}
+function chooseDeviceForRemaining(temp, remainingArea, minUnitSurface=0){
+  const all=getEffectiveDeviceCandidates(temp);
+  if(!all.length) return null;
+  const candidates=all.filter(d=>canHoldUnit(d,minUnitSurface));
+  const sorted=(candidates.length?candidates:all).slice().sort((a,b)=>usableArea(a)-usableArea(b));
+  if(!(remainingArea>0)) return sorted[0];
+  return sorted.find(d=>usableArea(d)+1e-9>=remainingArea) || sorted[sorted.length-1];
+}
+function getDevice(temp){return chooseDevice(temp,0,0);}
+function createPlanDevice(plan, device){
+  const nextIndex=plan.devices.length+1;
+  const selected=overriddenDeviceForIndex(plan.temp,nextIndex,device);
+  const d={index:nextIndex, device:selected, capacity:usableArea(selected), used:0, allocations:[], shelves:[]};
+  plan.devices.push(d);
+  plan.totalCapacity=(plan.totalCapacity||0)+d.capacity;
+  return d;
+}
+function buildInitialDevices(plan, totalArea, minUnitSurface){
+  const sequence=chooseDeviceSequence(plan.temp, totalArea, minUnitSurface);
+  sequence.forEach(device=>createPlanDevice(plan, device));
+}
+function chooseDeviceSequence(temp,totalArea,minUnitSurface=0){
+  const needed=Number.isFinite(totalArea)?Math.max(0,totalArea):0;
+  const all=getEffectiveDeviceCandidates(temp).filter(d=>usableArea(d)>0);
+  const candidates=all.filter(d=>canHoldUnit(d,minUnitSurface));
+  const sorted=(candidates.length?candidates:all).slice().sort((a,b)=>usableArea(a)-usableArea(b));
+  if(!sorted.length || needed<=0) return [];
+  const choice=effectiveDeviceChoice(temp);
+  if(choice!=='auto'){
+    const d=sorted[0];
+    const count=Math.max(1,Math.ceil(needed/Math.max(usableArea(d),1e-9)));
+    return Array.from({length:count},()=>d);
+  }
+  const caps=sorted.map(d=>usableArea(d));
+  const maxCap=Math.max(...caps);
+  const count=Math.max(1,Math.ceil(needed/Math.max(maxCap,1e-9)));
+  const bestCounts=bestCountsForCapacity(caps, count, needed);
+  const seq=[];
+  bestCounts.forEach((n,i)=>{for(let k=0;k<n;k++) seq.push(sorted[i]);});
+  return seq.sort((a,b)=>usableArea(b)-usableArea(a));
+}
+function bestCountsForCapacity(caps,count,needed){
+  const m=caps.length;
+  let best=null;
+  function score(counts,total){
+    const excess=total-needed;
+    const largestUsed=counts.reduce((s,n,i)=>s+n*(i+1),0);
+    return {counts:counts.slice(),total,excess,largestUsed};
+  }
+  function visit(idx,remaining,counts,total){
+    if(idx===m-1){
+      counts[idx]=remaining;
+      const finalTotal=total+remaining*caps[idx];
+      if(finalTotal+1e-9>=needed){
+        const candidate=score(counts,finalTotal);
+        if(!best || candidate.excess<best.excess-1e-9 || (Math.abs(candidate.excess-best.excess)<1e-9 && candidate.largestUsed>best.largestUsed)) best=candidate;
+      }
+      counts[idx]=0;
+      return;
+    }
+    for(let n=0;n<=remaining;n++){
+      counts[idx]=n;
+      visit(idx+1,remaining-n,counts,total+n*caps[idx]);
+    }
+    counts[idx]=0;
+  }
+  if(count<=160) visit(0,count,new Array(m).fill(0),0);
+  if(best) return best.counts;
+  const counts=new Array(m).fill(0); counts[m-1]=count; return counts;
+}
+function planTotalCapacity(plan){return plan.devices.reduce((s,d)=>s+(Number.isFinite(d.capacity)?d.capacity:0),0);}
+function prettyShelfLabel(label){const s=String(label||'').trim(); return s || 'Interior';}
+function safeId(v){return String(v).replace(/[^a-zA-Z0-9_-]/g,'_');}
+function rangeLabel(indices){const u=[...new Set(indices)].filter(Number.isFinite).sort((a,b)=>a-b); if(!u.length) return ''; if(u.length===1) return String(u[0]); return u[0]+'-'+u[u.length-1];}
+function qtyLabel(q){return Number.isFinite(q)?(Math.abs(q-Math.round(q))<1e-9?String(Math.round(q)):fmtFlex(q,2)):'n/a';}
+
+function isInitiallyProposed(){return String(state.needFor||'').toLowerCase().startsWith('initial');}
+function selectedNeedWeeks(){const n=toNumber(state.needFor); if(Number.isFinite(n)&&n>0) return n; const m=toNumber(state.needWeeks); return Number.isFinite(m)&&m>0?m:4;}
+function calcModeLabel(){return state.calcMode==='demand'?'Calculate demand quantity':'Stock Max / Proposal';}
+function layoutQtyFor(row, fallbackQty){
+  const qty=Number.isFinite(fallbackQty)?Math.max(0,fallbackQty):0;
+  if(state.calcMode==='demand' && !isInitiallyProposed()){
+    const annual=toNumber(row.annualConsumption); const weeks=selectedNeedWeeks();
+    if(Number.isFinite(annual)&&annual>0&&weeks>0) return Math.max(0,Math.ceil((annual/52)*weeks));
+  }
+  return qty;
+}
+
+function loadState(){
+  let loaded=false; cachedStateFound=false;
+  [STORAGE_KEY,LEGACY_STORAGE_KEY].some(key=>{try{const raw=localStorage.getItem(key); if(raw){const s=JSON.parse(raw); if(Array.isArray(s.rows)){state={...state,...s}; loaded=true; cachedStateFound=true; return true;}}}catch(e){} return false;});
+  if(!loaded || !state.rows.length) state.rows = EXCEL_DATA.sampleRows.length ? JSON.parse(JSON.stringify(EXCEL_DATA.sampleRows)) : [defaultRow('4C'), defaultRow('-20C')];
+  state.rows = state.rows.map(normalizeRow);
+  state.fillTarget = 0.90;
+  state.accessReserve = 0;
+  state.calcMode = state.calcMode==='demand' ? 'demand' : 'stockMax';
+  state.needWeeks = Number.isFinite(Number(state.needWeeks)) ? Number(state.needWeeks) : 4;
+  state.needFor = state.needFor ? String(state.needFor) : String(state.needWeeks || 4);
+  if(!isInitiallyProposed()){
+    const nf=toNumber(state.needFor); if(Number.isFinite(nf)&&nf>0) state.needWeeks=nf;
+  }
+  state.proposalWeeks = Number.isFinite(Number(state.proposalWeeks)) ? Number(state.proposalWeeks) : 4;
+  state.currency = normalizeCurrencyCode(state.currency || defaultCurrencyForRegion(state.region));
+  state.sortMode = state.sortMode || 'import';
+  state.deviceChoices = {...{'4C':'auto','-20C':'auto'}, ...(state.deviceChoices||{})};
+  normalizeDeviceOverrides();
+  state.rtUseAppliances = state.rtUseAppliances === true || state.rtUseAppliances === 'true';
+}
+
+function saveState(){clearTimeout(saveTimer); saveTimer=setTimeout(()=>{localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); updateLastEdit();},150);}
+function updateLastEdit(){const d=new Date(); const el=document.getElementById('hLastEdit'); if(el) el.textContent='Last edit '+d.toLocaleString();}
+function setVal(id,val){const el=document.getElementById(id); if(el) el.value=val??'';}
+function setText(id,val){const el=document.getElementById(id); if(el) el.textContent=val??'';}
+function updateSetupCalcIntervalVisibility(){
+  const setupCalc=document.getElementById('s_calcMode');
+  const demand=setupCalc ? setupCalc.value==='demand' : state.calcMode==='demand';
+  const need=document.getElementById('sNeedForGroup');
+  const proposal=document.getElementById('sProposalGroup');
+  if(need) need.style.display=demand?'block':'none';
+  if(proposal) proposal.style.display=demand?'none':'block';
+}
+function updateCalcIntervalVisibility(){
+  const demand=state.calcMode==='demand';
+  const need=document.getElementById('needForGroup');
+  const proposal=document.getElementById('proposalGroup');
+  const basisHint=document.getElementById('calcBasisHint');
+  if(need) need.style.display=demand?'flex':'none';
+  if(proposal) proposal.style.display=demand?'none':'flex';
+  if(basisHint) basisHint.style.display=demand?'inline-flex':'none';
+  updateSetupCalcIntervalVisibility();
+}
+function syncControls(){
+  state.fillTarget = 0.90;
+  state.accessReserve = 0;
+  const pctVal='90';
+  const resVal='0';
+  ['fillTarget','s_fillTarget'].forEach(id=>setVal(id,pctVal));
+  ['accessReserve','s_accessReserve'].forEach(id=>setVal(id,resVal));
+  const needFor=state.needFor||String(state.needWeeks||4);
+  ['needFor','s_needFor'].forEach(id=>setVal(id,needFor));
+  ['needWeeks','s_needWeeks'].forEach(id=>setVal(id,String(selectedNeedWeeks()).replace('.',',')));
+  ['proposalTimeframe','s_proposalTimeframe','proposalWeeks','s_proposalWeeks'].forEach(id=>setVal(id,String(state.proposalWeeks||4).replace('.',',')));
+  syncCurrencyDropdowns();
+  ['calcMode','s_calcMode'].forEach(id=>setVal(id,state.calcMode||'stockMax'));
+  updateCalcIntervalVisibility();
+  ['sortModeList'].forEach(id=>setVal(id,state.sortMode||'import'));
+  syncDeviceSelectors();
+  const rtToggle=document.getElementById('rtUseAppliances'); if(rtToggle) rtToggle.checked=!!state.rtUseAppliances;
+  const pairs=[['headCenterType',state.centerType],['s_centerType',state.centerType],['headRegion',state.region],['s_region',state.region],['tempFilterList',state.tempFilter],['searchBox',state.search],['projectName',state.projectName]];
+  pairs.forEach(([id,val])=>setVal(id,val));
+  setText('hType',state.centerType); setText('hRegion',state.region); setText('hCalcMode',calcModeLabel());
+  const dl=document.getElementById('sizeList'); if(dl) dl.innerHTML = EXCEL_DATA.contentSizes.map(s=>`<option value="${attr(s.size)}"></option>`).join('');
+}
+function openSetup(){const m=document.getElementById('setupModal'); if(m) m.style.display='flex'; const b=document.getElementById('setupCloseBtn'); if(b) b.style.display='block'; syncControls(); updateSetupCalcIntervalVisibility();}
+function closeSetup(){const m=document.getElementById('setupModal'); if(m) m.style.display='none';}
+function clearStoredPlanningState(){
+  try{[STORAGE_KEY,LEGACY_STORAGE_KEY].forEach(key=>localStorage.removeItem(key));}catch(e){}
+  cachedStateFound=false; importedRows=null; projectImported=false;
+}
+function hasStoredPlanningState(){
+  try{
+    return [STORAGE_KEY,LEGACY_STORAGE_KEY].some(key=>{
+      const raw=localStorage.getItem(key);
+      if(!raw) return false;
+      const saved=JSON.parse(raw);
+      return Array.isArray(saved.rows) && saved.rows.length>0;
+    });
+  }catch(e){return false;}
+}
+function excelSampleRows(){return JSON.parse(JSON.stringify(EXCEL_DATA.sampleRows)).map(normalizeRow);}
+function onSetupCalcMode(v){
+  const el=document.getElementById('s_calcMode'); if(el && el.value!==v) el.value=v;
+  updateSetupCalcIntervalVisibility();
+}
+function startPlanning(){
+  const ct=document.getElementById('s_centerType'); if(ct) state.centerType=ct.value;
+  const rg=document.getElementById('s_region'); if(rg) state.region=rg.value;
+  const cm=document.getElementById('s_calcMode'); if(cm) state.calcMode=cm.value==='demand'?'demand':'stockMax';
+  const nf=document.getElementById('s_needFor'); if(nf){state.needFor=nf.value; const n=toNumber(nf.value); if(Number.isFinite(n)&&n>0) state.needWeeks=n;}
+  if(state.calcMode==='demand' && isInitiallyProposed()) state.needFor=String(state.needWeeks||4);
+  const pw=toNumber(document.getElementById('s_proposalTimeframe')?.value ?? document.getElementById('s_proposalWeeks')?.value); if(Number.isFinite(pw)&&pw>0) state.proposalWeeks=pw;
+  const cu=document.getElementById('s_currency'); if(cu) state.currency=normalizeCurrencyCode(cu.value||state.currency);
+  const mode=document.getElementById('s_startMode')?.value || 'sample';
+  if(mode==='empty'){
+    clearStoredPlanningState();
+    state.rows=[defaultRow('4C'),defaultRow('-20C')];
+  } else if(importedRows){
+    state.rows=importedRows.map(normalizeRow);
+  } else if(projectImported){
+    state.rows=state.rows.map(normalizeRow);
+  } else {
+    const hasLastData=(cachedStateFound || hasStoredPlanningState()) && Array.isArray(state.rows) && state.rows.length>0;
+    if(hasLastData){
+      const useLast=window.confirm('Previous planning data was found. Continue with the last saved data? Click OK to continue with the last data, or Cancel to load the Excel sample.');
+      if(!useLast) state.rows=excelSampleRows();
+    } else {
+      state.rows=excelSampleRows();
+    }
+  }
+  const m=document.getElementById('setupModal'); if(m) m.style.display='none'; const app=document.getElementById('app'); if(app) app.style.display='flex'; syncControls(); recalcRender(); saveState();
+}
+window.openSetup=openSetup; window.closeSetup=closeSetup; window.startPlanning=startPlanning; window.onSetupCalcMode=onSetupCalcMode;
+
+function demandModeActive(){return state.calcMode==='demand' && !isInitiallyProposed();}
+function revenueBasisText(){
+  const need=selectedNeedWeeks();
+  const prop=Number.isFinite(Number(state.proposalWeeks))&&Number(state.proposalWeeks)>0?Number(state.proposalWeeks):4;
+  if(demandModeActive()) return 'Year = annual quantity, week = /52/'+fmtFlex(need,1);
+  return 'Stock Max / '+fmtFlex(prop,1)+' wks';
+}
+function annualBasisText(){return demandModeActive() ? 'annual qty fixed' : 'stock max annualized';}
+function computeDemand(row){
+  const yearly=toNumber(row.annualConsumption);
+  const unitPrice=toNumber(row.unitPrice);
+  const enteredStock=toNumber(row.enteredStockMax ?? row.stockMax);
+  const layoutQty=toNumber(row.layoutQty ?? row.stockMax);
+  const needWeeks=selectedNeedWeeks();
+  const proposalWeeks=Number.isFinite(Number(state.proposalWeeks))&&Number(state.proposalWeeks)>0?Number(state.proposalWeeks):4;
+  const hasAnnual=Number.isFinite(yearly)&&yearly>0;
+  const hasStock=Number.isFinite(enteredStock)&&enteredStock>0;
+  const hasLayout=Number.isFinite(layoutQty)&&layoutQty>0;
+  const isDemand=demandModeActive();
+  let annualDemand=NaN, weeklyDemand=NaN, selectedDemand=NaN, annualRevenue=NaN, weeklyRevenue=NaN, basis='';
+
+  if(isDemand){
+    if(hasAnnual){
+      annualDemand=yearly;
+      weeklyDemand=yearly/52;
+      selectedDemand=Number.isFinite(layoutQty)?layoutQty:(weeklyDemand*needWeeks);
+      basis='annual demand fixed; weekly revenue divided by need weeks';
+    } else if(hasStock && proposalWeeks>0){
+      annualDemand=(enteredStock/proposalWeeks)*52;
+      weeklyDemand=enteredStock/proposalWeeks;
+      selectedDemand=enteredStock;
+      basis='fallback stock max annualized';
+    }
+    if(Number.isFinite(unitPrice) && Number.isFinite(annualDemand)){
+      annualRevenue=annualDemand*unitPrice;
+      weeklyRevenue=annualRevenue/52/Math.max(1,needWeeks||1);
+    }
+  } else {
+    if(hasStock && proposalWeeks>0){
+      annualDemand=(enteredStock/proposalWeeks)*52;
+      weeklyDemand=enteredStock/proposalWeeks;
+      selectedDemand=enteredStock;
+      basis='stock max covers proposal timeframe';
+    } else if(hasAnnual){
+      annualDemand=yearly;
+      weeklyDemand=yearly/52;
+      selectedDemand=Number.isFinite(layoutQty)?layoutQty:enteredStock;
+      basis='fallback annual demand';
+    }
+    if(Number.isFinite(unitPrice) && Number.isFinite(annualDemand)){
+      annualRevenue=annualDemand*unitPrice;
+      weeklyRevenue=Number.isFinite(weeklyDemand)?weeklyDemand*unitPrice:annualRevenue/52;
+    }
+  }
+
+  const stockBasis=hasLayout?layoutQty:enteredStock;
+  const stockValue=(Number.isFinite(unitPrice)&&Number.isFinite(stockBasis))?Math.max(0,stockBasis)*unitPrice:NaN;
+  const monthly=Number.isFinite(annualDemand)?annualDemand/12:NaN;
+  let demandFlag='n/a';
+  if(Number.isFinite(monthly)) demandFlag=monthly>=3?'high':monthly>=0.5?'medium':'low';
+  const coverageWeeks=(hasAnnual && hasStock && yearly>0)?enteredStock/(yearly/52):NaN;
+  return {annualDemand,weeklyDemand,selectedDemand,stockValue,annualRevenue,weeklyRevenue,basis,demandFlag,coverageWeeks,needWeeks,proposalWeeks};
+}
+function sumFinite(rows, getter){let sum=0, count=0; rows.forEach(r=>{const v=getter(r); if(Number.isFinite(v)){sum+=v; count++;}}); return count?sum:NaN;}
+function summarizeDemand(rows){
+  const active=rows.filter(r=>r.active);
+  return {
+    rowCount:active.length,
+    rowsWithDemand:active.filter(r=>Number.isFinite(r.demand?.annualDemand)).length,
+    rowsWithPrice:active.filter(r=>Number.isFinite(toNumber(r.unitPrice))).length,
+    annualDemand:sumFinite(active,r=>r.demand?.annualDemand),
+    weeklyDemand:sumFinite(active,r=>r.demand?.weeklyDemand),
+    selectedDemand:sumFinite(active,r=>r.demand?.selectedDemand),
+    stockValue:sumFinite(active,r=>r.demand?.stockValue),
+    annualRevenue:sumFinite(active,r=>r.demand?.annualRevenue),
+    weeklyRevenue:sumFinite(active,r=>r.demand?.weeklyRevenue)
+  };
+}
+
+
+function buildPlan(items,temp){
+  const plan={temp, device:null, capacity:0, totalCapacity:0, devices:[], totalArea:0, missing:0, tooLarge:0, rows:[], demand:null};
+  const work=[];
+  items.forEach(item=>{
+    plan.rows.push(item);
+    if(!item.active) return;
+    if(item.missing){plan.missing++; return;}
+    plan.totalArea += item.area;
+    if(!(item.stockMax>0)){item.status='neutral'; item.statusText='No stock'; return;}
+    work.push(item);
+  });
+  const largestUnit=work.reduce((m,item)=>Number.isFinite(item.unitSurface)?Math.max(m,item.unitSurface):m,0);
+  plan.device=chooseDevice(temp,plan.totalArea,largestUnit);
+  plan.capacity=usableArea(plan.device);
+  if((!plan.device || !plan.capacity) && work.length){work.forEach(item=>{item.status='bad'; item.statusText='No device';});}
+  if(plan.device && plan.capacity && work.length && plan.totalArea>0){
+    buildInitialDevices(plan, plan.totalArea, largestUnit);
+    if(!plan.devices.length) createPlanDevice(plan, plan.device);
+    work.slice().sort((a,b)=>(b.unitSurface-a.unitSurface)||(b.area-a.area)||String(a.sku).localeCompare(String(b.sku))).forEach(item=>allocateItemBalanced(item,plan));
+  }
+  plan.totalCapacity=planTotalCapacity(plan);
+  plan.devices.forEach(d=>assignShelves(d, d.device||plan.device, plan));
+  assignStorageLocations(plan);
+  plan.demand=summarizeDemand(plan.rows);
+  return plan;
+}
+function allocateItemBalanced(item, plan){
+  const assigned=[];
+  const allProfiles=getEffectiveDeviceCandidates(plan.temp);
+  const maxShelf=allProfiles.reduce((m,d)=>Math.max(m,maxShelfArea(d)),0);
+  if(Number.isFinite(item.unitSurface) && item.unitSurface>maxShelf+1e-9){
+    plan.tooLarge++;
+    item.status='bad'; item.statusText='Unit too large for shelf'; item.deviceNo=''; return;
+  }
+  let remaining=item.stockMax; const integral=Math.abs(remaining-Math.round(remaining))<1e-9; let safety=0;
+  while(remaining>0.000001 && safety<100000){
+    safety++;
+    let candidates=plan.devices
+      .filter(d=>canHoldUnit(d.device,item.unitSurface) && (d.capacity-d.used)+1e-9>=item.unitSurface)
+      .sort((a,b)=>((a.used/Math.max(1,a.capacity))-(b.used/Math.max(1,b.capacity))) || (a.used-b.used));
+    if(!candidates.length){
+      const neededArea=remaining*item.unitSurface;
+      const profile=chooseDeviceForRemaining(plan.temp, neededArea, item.unitSurface);
+      if(!profile || !canHoldUnit(profile,item.unitSurface)){
+        item.status='bad'; item.statusText='No shelf capacity'; break;
+      }
+      candidates=[createPlanDevice(plan, profile)];
+    }
+    const d=candidates[0]; const free=Math.max(0,d.capacity-d.used);
+    const maxFit=integral?Math.floor((free+1e-9)/item.unitSurface):(free/item.unitSurface);
+    if(maxFit<=0){d.used=d.capacity; continue;}
+    const totalCap=Math.max(planTotalCapacity(plan),1);
+    const targetArea=(plan.totalArea/totalCap)*d.capacity;
+    const desiredUnits=integral?Math.max(1,Math.ceil(Math.max(item.unitSurface,targetArea-d.used)/item.unitSurface)):Math.max(0.0001,Math.max(item.unitSurface,targetArea-d.used)/item.unitSurface);
+    let take=integral?Math.min(remaining,maxFit,desiredUnits):Math.min(remaining,maxFit,desiredUnits);
+    if(!Number.isFinite(take)||take<=0) take=Math.min(remaining, integral?1:maxFit);
+    const area=take*item.unitSurface;
+    const alloc={...item, qty:take, area, rowId:item.rowId, overflow:false, unitSurface:item.unitSurface, deviceIndex:d.index, deviceModel:d.device?.model||''};
+    d.allocations.push(alloc); d.used+=area; assigned.push(d.index); remaining-=take;
+  }
+  const unique=[...new Set(assigned)].sort((a,b)=>a-b);
+  item.deviceNo=rangeLabel(unique);
+  if(remaining>0.000001 || safety>=100000){item.status='bad'; item.statusText='Allocation incomplete';}
+  else if(unique.length>1){item.status='split'; item.statusText='Split across devices';}
+  else {item.status=item.manualSurfaceUsed?'warn':'good'; item.statusText=item.manualSurfaceUsed?'Manual area':'Fits';}
+}
+function assignShelves(dev, device, plan){
+  const limit=planningLimit();
+  const comps=(device?.compartments||[]).filter(c=>Number.isFinite(c.area)&&c.area>0);
+  const shelves=comps.length?comps.map((c,i)=>({index:i+1,label:prettyShelfLabel(c.label||('Shelf '+(i+1))),area:c.area*limit,used:0,allocations:[]})):[{index:1,label:'Interior',area:dev.capacity||usableArea(device),used:0,allocations:[]}];
+  const ordered=dev.allocations.slice().sort((a,b)=>(b.unitSurface-a.unitSurface)||(b.area-a.area));
+  ordered.forEach(alloc=>{
+    if(alloc.overflow){const shelf=shelves.slice().sort((a,b)=>a.used-b.used)[0]||shelves[0]; const part={...alloc,shelfIndex:shelf.index,shelfLabel:shelf.label}; shelf.allocations.push(part); shelf.used+=part.area; return;}
+    let rem=alloc.qty; const integral=Math.abs(rem-Math.round(rem))<1e-9; let safety=0;
+    while(rem>0.000001 && safety<100000){
+      safety++;
+      let candidates=shelves.filter(s=>(s.area-s.used)+1e-9>=alloc.unitSurface).sort((a,b)=>a.used-b.used);
+      let overflow=false;
+      if(!candidates.length){candidates=shelves.slice().sort((a,b)=>a.used-b.used); overflow=true;}
+      const shelf=candidates[0]; const free=Math.max(0,shelf.area-shelf.used);
+      const maxFit=overflow?rem:(integral?Math.floor((free+1e-9)/alloc.unitSurface):(free/alloc.unitSurface));
+      if(maxFit<=0 && !overflow){shelf.used=shelf.area; continue;}
+      const ideal=(dev.used/Math.max(1,shelves.length));
+      const desired=(ideal-shelf.used)/alloc.unitSurface;
+      let take;
+      if(integral) take=Math.min(rem, Math.max(1, Math.min(maxFit, Math.ceil(Math.max(1,desired)))));
+      else take=Math.min(rem, Math.max(0.0001, Math.min(maxFit, Math.max(0.0001,desired))));
+      if(!Number.isFinite(take)||take<=0) take=Math.min(rem, integral?1:maxFit);
+      const area=take*alloc.unitSurface; const part={...alloc,qty:take,area,shelfIndex:shelf.index,shelfLabel:shelf.label,overflow:alloc.overflow||overflow};
+      shelf.allocations.push(part); shelf.used+=area; rem-=take;
+    }
+  });
+  dev.shelves=shelves;
+}
+function assignStorageLocations(plan){
+  const byRow={};
+  plan.devices.forEach(d=>d.shelves.forEach(s=>s.allocations.forEach(a=>{
+    const label='D'+d.index+' \u00b7 '+prettyShelfLabel(s.label);
+    const key=d.index+'|'+s.index;
+    if(!byRow[a.rowId]) byRow[a.rowId]=[];
+    if(!byRow[a.rowId].some(x=>x.key===key)) byRow[a.rowId].push({key,label});
+  })));
+  plan.rows.forEach(r=>{r.storageLocation=(byRow[r.rowId]||[]).map(x=>x.label).join('; ');});
+}
+function calculate(){
+  const active=state.rows.map((row,i)=>{
+    const temp=canonicalTemp(row.temperature)||'4C';
+    const enteredStock=toNumber(row.stockMax);
+    const enteredStockMax=Number.isFinite(enteredStock)?Math.max(0,enteredStock):0;
+    const layoutQty=layoutQtyFor(row, enteredStockMax);
+    const size=findSize(row.packageSize);
+    const lookupSurface=size&&Number.isFinite(size.surface)&&size.surface>0?Number(size.surface):NaN;
+    const manualSurface=toNumber(row.manualUnitSurface);
+    const active=isActive(row);
+    const lookupMissing=active && (!size || !Number.isFinite(lookupSurface) || lookupSurface<=0);
+    const manualSurfaceUsed=lookupMissing && Number.isFinite(manualSurface) && manualSurface>0;
+    const unitSurface=Number.isFinite(lookupSurface)&&lookupSurface>0?lookupSurface:(manualSurfaceUsed?manualSurface:NaN);
+    const missing=active && (!Number.isFinite(unitSurface) || unitSurface<=0);
+    const status=missing?'neutral':(manualSurfaceUsed?'warn':'good');
+    const statusText=missing?'Area needed':(manualSurfaceUsed?'Manual area':'Fits');
+    const area=(Number.isFinite(layoutQty)&&Number.isFinite(unitSurface)?Math.max(0,layoutQty)*unitSurface:0);
+    const normalized={...normalizeRow(row),rowId:i,active,temp,enteredStockMax,stockMax:Number.isFinite(layoutQty)?Math.max(0,layoutQty):0,layoutQty:Number.isFinite(layoutQty)?Math.max(0,layoutQty):0,sizeInfo:size||null,lookupMissing,manualSurfaceUsed,unitSurface,area,missing,status,statusText,deviceNo:'',storageLocation:''};
+    if(active && temp==='RT'){
+      normalized.status='neutral';
+      normalized.statusText='RT storage';
+      normalized.storageLocation='RT / Room Temperature';
+      normalized.deviceNo='RT';
+    }
+    normalized.demand=computeDemand(normalized);
+    return normalized;
+  });
+  const byTemp={'4C':active.filter(r=>r.temp==='4C'&&r.active), '-20C':active.filter(r=>r.temp==='-20C'&&r.active)};
+  const plans={'4C':buildPlan(byTemp['4C'],'4C'), '-20C':buildPlan(byTemp['-20C'],'-20C')};
+  Object.values(plans).forEach(plan=>{
+    const utilByRow={}; plan.devices.forEach(d=>{const util=d.capacity?d.used/d.capacity:0; d.allocations.forEach(a=>{utilByRow[a.rowId]=Math.max(utilByRow[a.rowId]||0, util);});});
+    plan.rows.forEach(r=>{ if(r.status==='good' && (utilByRow[r.rowId]||0)>0.88){r.status='warn'; r.statusText='Tight fit';} });
+  });
+  const allRows=active;
+  const missing=allRows.filter(r=>r.active&&r.missing&&r.temp!=='RT').length;
+  const lookupMissing=allRows.filter(r=>r.active&&r.lookupMissing).length;
+  const totalArea=allRows.reduce((s,r)=>s+(r.active&&r.temp!=='RT'&&Number.isFinite(r.area)?r.area:0),0);
+  const applianceCount=plans['4C'].devices.length+plans['-20C'].devices.length;
+  let maxUtil=0; Object.values(plans).forEach(p=>p.devices.forEach(d=>{if(d.capacity) maxUtil=Math.max(maxUtil,d.used/d.capacity);}));
+  const demand=summarizeDemand(allRows);
+  calcCache={rows:allRows, plans, missing, lookupMissing, totalArea, applianceCount, maxUtil, demand}; return calcCache;
+}
+function statusClass(status){return status==='bad'?'bad':status==='warn'?'warn':status==='split'?'split':status==='neutral'?'neutral':'good';}
+function demandBadge(flag){if(flag==='high') return '<span class="status good">high</span>'; if(flag==='medium') return '<span class="status warn">medium</span>'; if(flag==='low') return '<span class="status neutral">low</span>'; return '<span class="status neutral">n/a</span>';}
+function sortVisibleRows(rows){
+  const mode=state.sortMode||'import';
+  const arr=rows.slice();
+  const cmpText=(a,b)=>String(a||'').localeCompare(String(b||''), undefined, {numeric:true,sensitivity:'base'});
+  if(mode==='sku') return arr.sort((a,b)=>cmpText(a.sku,b.sku));
+  if(mode==='name') return arr.sort((a,b)=>cmpText(a.name,b.name));
+  if(mode==='temp') return arr.sort((a,b)=>cmpText(TEMP_LABEL[a.temp]||a.temp,TEMP_LABEL[b.temp]||b.temp)||cmpText(a.sku,b.sku));
+  if(mode==='qtyDesc') return arr.sort((a,b)=>(Number(b.layoutQty)||0)-(Number(a.layoutQty)||0)||cmpText(a.sku,b.sku));
+  if(mode==='qtyAsc') return arr.sort((a,b)=>(Number(a.layoutQty)||0)-(Number(b.layoutQty)||0)||cmpText(a.sku,b.sku));
+  if(mode==='missingFirst') return arr.sort((a,b)=>(b.lookupMissing?1:0)-(a.lookupMissing?1:0)||cmpText(a.sku,b.sku));
+  return arr;
+}
+function renderTable(){
+  const calc=calcCache||calculate();
+  const colCount=inputColumns.length+3;
+  const qtyMode=state.calcMode==='demand'?'calculated':'proposed';
+  const leadingColumns=inputColumns.filter(c=>c.key!=='note');
+  const noteColumn=inputColumns.find(c=>c.key==='note');
+  document.getElementById('productHead').innerHTML='<tr><th style="width:40px">#</th>'+leadingColumns.map(c=>`<th style="width:${c.width}">${columnLabel(c)}</th>`).join('')+`<th class="num">Required storage qty<br><small>${qtyMode}</small></th>`+(noteColumn?`<th style="width:${noteColumn.width}">${noteColumn.label}</th>`:'')+`<th>Actions</th></tr>`;
+  const q=normalizeText(state.search); const filter=state.tempFilter;
+  let visible=calc.rows.filter(r=>r.active).filter(r=>{
+    if(filter==='missing' && !r.lookupMissing) return false;
+    if(filter!=='all' && filter!=='missing' && r.temp!==filter) return false;
+    if(q){const hay=normalizeText([r.sku,r.name,r.packageSize,r.temperature,r.note,r.annualConsumption,r.unitPrice,r.storageLocation].join(' ')); if(!hay.includes(q)) return false;}
+    return true;
+  });
+  visible=sortVisibleRows(visible);
+  setText('visibleCount',visible.length);
+  document.getElementById('productBody').innerHTML=visible.length?visible.map((r,idx)=>rowHtml(r,idx)).join(''):`<tr><td colspan="${colCount}"><div class="empty-state"><h3>No products visible</h3><p>Add products or adjust filters.</p></div></td></tr>`;
+}
+function rowHtml(r,idx){
+  const i=r.rowId;
+  const cellHtml=(c)=>{
+    const val=state.rows[i]?.[c.key]??'';
+    if(c.select) return `<td><select data-row="${i}" data-key="${c.key}" onchange="updateRow(${i},'${c.key}',this.value)"><option value="4C" ${canonicalTemp(val)==='4C'?'selected':''}>4 °C</option><option value="-20C" ${canonicalTemp(val)==='-20C'?'selected':''}>−20 °C</option><option value="RT" ${canonicalTemp(val)==='RT'?'selected':''}>RT</option></select></td>`;
+    if(c.manualSurface){
+      const known=!r.lookupMissing&&Number.isFinite(r.unitSurface)&&r.unitSurface>0;
+      if(known) return `<td class="num surface-known"><div>${fmtAreaValue(r.unitSurface,1)}</div><small>lookup</small></td>`;
+      const required=r.lookupMissing&&!r.manualSurfaceUsed;
+      const cls=required?'required':(r.manualSurfaceUsed?'has-value':'optional');
+      const hint=r.lookupMissing?(r.manualSurfaceUsed?'manual '+areaUnit():'required'):'';
+      const displayVal=manualSurfaceInputValue(val);
+      return `<td class="num ${r.lookupMissing?'manual-cell':''}"><input data-row="${i}" data-key="${c.key}" data-display-surface="1" class="num manual-area ${cls}" value="${attr(displayVal)}" placeholder="${areaUnit()}" title="Only needed when Package Size is not found. EMEA: cm², NA: in² display/entry." oninput="updateManualSurfaceInput(${i},this.value)">${hint?`<div class="manual-hint ${r.manualSurfaceUsed?'ok':''}">${hint}</div>`:''}</td>`;
+    }
+    const list=c.key==='packageSize'?' list="sizeList"':''; const cls=c.num?'num':'';
+    return `<td><input data-row="${i}" data-key="${c.key}" class="${cls}"${list} value="${attr(val)}" oninput="updateRow(${i},'${c.key}',this.value)"></td>`;
+  };
+  const leadingInputs=inputColumns.filter(c=>c.key!=='note').map(c=>cellHtml(c)).join('');
+  const noteColumn=inputColumns.find(c=>c.key==='note');
+  const noteInput=noteColumn?cellHtml(noteColumn):'';
+  const qtyBasis=state.calcMode==='demand'?'calculated quantity':'Stock Max / Proposal';
+  return `<tr><td class="num calc">${idx+1}</td>${leadingInputs}<td class="num required-qty">${fmtFlex(r.layoutQty,0)}<small>${qtyBasis}</small></td>${noteInput}<td><div class="row-tools"><button class="btn btn-danger" onclick="deleteRow(${i})">Delete</button></div></td></tr>`;
+}
+function renderViz(){
+  const calc=calcCache||calculate(); const content=document.getElementById('vcontent');
+  document.querySelectorAll('.vtab').forEach(t=>t.classList.remove('active'));
+  const tabId=state.tab==='4C'?'tab4':state.tab==='-20C'?'tab20':state.tab==='RT'?'tabRT':'tabBins';
+  const tabEl=document.getElementById(tabId); if(tabEl) tabEl.classList.add('active');
+  if(state.tab==='bins'){content.innerHTML=renderBins(); return;}
+  if(state.tab==='RT'){content.innerHTML=renderRtOverview(calc); return;}
+  const plan=calc.plans[state.tab]; content.innerHTML=renderPlan(plan);
+}
+
+function modelMixLabelFromDevices(devices){
+  const order=[]; const counts={};
+  (devices||[]).forEach(d=>{const m=d?.model || d?.device?.model || ''; if(m){if(!counts[m]){counts[m]=0; order.push(m);} counts[m]++;}});
+  return order.length?order.map(m=>counts[m]>1?`${counts[m]}x ${m}`:m).join(' + '):'n/a';
+}
+function refrigeratorEquivalentForArea(totalArea,minUnitSurface=0){
+  const area=Number.isFinite(totalArea)?Math.max(0,totalArea):0;
+  const sequence=area>0?chooseDeviceSequence('4C',area,minUnitSurface):[];
+  const capacity=sequence.reduce((sum,d)=>sum+usableArea(d),0);
+  const interior=sequence.reduce((sum,d)=>sum+(Number(d.area)||0),0);
+  return {devices:sequence,count:sequence.length,capacity,interior,util:capacity?area/capacity:0,mix:modelMixLabelFromDevices(sequence)};
+}
+
+function renderRtOverview(calc){
+  const rows=(calc.rows||[]).filter(r=>r.active&&r.temp==='RT');
+  const productCount=rows.length;
+  const totalQty=rows.reduce((s,r)=>s+(Number.isFinite(r.layoutQty)?r.layoutQty:0),0);
+  const totalArea=rows.reduce((s,r)=>s+(Number.isFinite(r.area)?r.area:0),0);
+  const missing=rows.filter(r=>r.lookupMissing&&!r.manualSurfaceUsed).length;
+  const manual=rows.filter(r=>r.manualSurfaceUsed).length;
+  const known=rows.filter(r=>Number.isFinite(r.area)&&r.area>0).length;
+  const rtApplianceMode=!!state.rtUseAppliances;
+  const noteClass=missing?'warn':'low';
+  const rtNote=rtApplianceMode
+    ? 'RT refrigerator-equivalent calculation is enabled. This rough overview shows the required product surface based on Package Size or the Manual '+areaUnit()+' entry.'
+    : 'Customer-provided RT storage space is assumed. No refrigerator-equivalent appliance calculation is performed unless the RT checkbox in the RT appliance panel is enabled.';
+  let html=`<div class="summary-card"><div class="summary-head"><h3>${TEMP_ICON['RT']} RT · Room temperature products</h3><span class="status ${missing?'warn':'good'}">${productCount} products</span></div><div class="stat-grid"><div class="stat"><span>RT items</span><strong>${fmtFlex(productCount,0)}</strong></div><div class="stat"><span>Required storage qty</span><strong>${fmtFlex(totalQty,0)}</strong></div><div class="stat"><span>Known storage surface</span><strong>${fmtArea(totalArea,0)}</strong></div><div class="stat"><span>Manual / missing</span><strong>${manual} / ${missing}</strong></div></div><div class="fillbar" style="margin-top:10px"><span style="width:${productCount?100:0}%"></span></div><div class="space-note ${noteClass}">${rtNote}</div></div>`;
+  if(!rows.length) return html+`<div class="empty-state"><h3>No RT products</h3><p>Set products to RT / room temperature to see the rough RT storage overview.</p></div>`;
+  const body=rows.map(r=>{
+    const areaText=Number.isFinite(r.area)&&r.area>0?fmtAreaValue(r.area,1):'n/a';
+    const unitText=Number.isFinite(r.unitSurface)&&r.unitSurface>0?fmtAreaValue(r.unitSurface,1):'missing';
+    const src=r.manualSurfaceUsed?'manual':(r.lookupMissing?'missing':'lookup');
+    return `<tr><td>${escapeHtml(r.sku||'')}</td><td>${escapeHtml(r.name||'')}</td><td>${escapeHtml(r.packageSize||'')}</td><td class="num">${fmtFlex(r.layoutQty,0)}</td><td class="num">${unitText}</td><td class="num">${areaText}</td><td>${escapeHtml(src)}</td><td>${escapeHtml(r.note||'')}</td></tr>`;
+  }).join('');
+  html+=`<div class="device-group"><div class="summary-head"><h3>Rough RT storage surfaces</h3><span class="status neutral">${known} with known area</span></div><p class="space-note">This list is only a surface overview for room temperature products. By default, the customer provides the RT storage space.</p><div class="rt-scroll"><table><thead><tr><th>SKU</th><th>Name</th><th>Package Size</th><th class="num">Storage qty</th><th class="num">${areaUnit()} / unit</th><th class="num">Storage surface ${areaUnit()}</th><th>Surface basis</th><th>Notes</th></tr></thead><tbody>${body}</tbody></table></div></div>`;
+  if(rtApplianceMode){
+    const maxUnitSurface=rows.reduce((m,r)=>Math.max(m,(Number.isFinite(r.unitSurface)&&r.unitSurface>0)?r.unitSurface:0),0);
+    const rtFridge=refrigeratorEquivalentForArea(totalArea,maxUnitSurface);
+    const eqStatus=rtFridge.count?`${rtFridge.count} appliances`:'0 appliances';
+    const eqUtil=rtFridge.capacity?rtFridge.util:0;
+    html+=`<div class="summary-card"><div class="summary-head"><h3>${TEMP_ICON['RT']} Refrigerator surface comparison</h3><span class="status neutral">${eqStatus}</span></div><div class="stat-grid"><div class="stat"><span>Required refrigerators</span><strong>${fmtFlex(rtFridge.count,0)}</strong></div><div class="stat"><span>Model mix</span><strong>${escapeHtml(rtFridge.mix)}</strong></div><div class="stat"><span>Max. fill 90%</span><strong>${fmtArea(rtFridge.capacity,0)}</strong></div><div class="stat"><span>Avg. utilization</span><strong>${pct(eqUtil)}</strong></div></div><div class="space-note low">Rough surface comparison only: this many ${escapeHtml(regionKey())} refrigerator units would be approximately required if the RT products were stored in refrigerators. No detailed shelf/device overview is generated.</div></div>`;
+  }
+  return html;
+}
+
+function renderPlan(plan){
+  const label=TEMP_LABEL[plan.temp]||plan.temp; const icon=TEMP_ICON[plan.temp]||''; const fallback=plan.device;
+  if(!fallback) return `<div class="empty-state"><h3>No ${label} device for ${escapeHtml(state.region)}</h3><p>Please check the Storage devices data.</p></div>`;
+  const totalCapacity=plan.totalCapacity || planTotalCapacity(plan) || 0;
+  const util=totalCapacity ? plan.totalArea/totalCapacity : 0;
+  const noteClass=plan.totalArea>totalCapacity+1e-9?'bad':util>.88?'high':util>.55?'target':'low';
+  const pool=getDeviceCandidates(plan.temp).map(d=>d.model).join(' / ');
+  const selection=deviceChoiceLabel(plan.temp);
+  const modelOrder=[]; const modelCount={};
+  plan.devices.map(d=>d.device?.model).filter(Boolean).forEach(m=>{if(!modelCount[m]){modelCount[m]=0; modelOrder.push(m);} modelCount[m]++;});
+  const modelTitle=modelOrder.length?modelOrder.map(m=>modelCount[m]>1?`${modelCount[m]}x ${m}`:m).join(' + '):fallback.model;
+  const mode=state.region==='EMEA' ? (String(state.centerType||'Standard').toLowerCase().includes('express')?'Express / Stackable Extra':'Standard / Underbench, Mid, Large') : state.centerType;
+  const interiorTotal=plan.devices.length?plan.devices.reduce((s,d)=>s+(Number.isFinite(d.device?.area)?d.device.area:0),0):fallback.area;
+  let html=`<div class="summary-card"><div class="summary-head"><h3>${icon} ${label} · ${escapeHtml(modelTitle)}</h3><span class="status ${noteClass==='bad'?'bad':noteClass==='high'?'warn':'good'}">${plan.devices.length} appliances</span></div><div class="stat-grid"><div class="stat"><span>Total interior surface</span><strong>${fmtArea(interiorTotal,0)}</strong></div><div class="stat"><span>Total max. fill 90%</span><strong>${fmtArea(totalCapacity,0)}</strong></div><div class="stat"><span>Occupied</span><strong>${fmtArea(plan.totalArea,0)}</strong></div><div class="stat"><span>Avg. utilization</span><strong>${pct(util)}</strong></div></div><div class="fillbar" style="margin-top:10px"><span style="width:${Math.min(100,util*100)}%"></span></div><div class="space-note ${noteClass}">Region ${escapeHtml(state.region)} · ${escapeHtml(mode)} · complete area coverage with as many appliances as required · products can be split across multiple appliances/shelves · 90% maximum per appliance and shelf/drawer · Appliance selection: ${escapeHtml(selection)} · Model pool: ${escapeHtml(pool)} · ${plan.missing} products with missing dimensions.</div></div>`;
+  if(!plan.devices.length) return html+`<div class="empty-state"><h3>No ${label} products</h3><p>Add products with this temperature to see appliance planning.</p></div>`;
+  html += `<div class="device-group"><div class="summary-head"><h3>Storage location overview by shelf/drawer</h3><span class="status neutral">click Shelf to toggle</span></div><div class="device-grid">${plan.devices.map(d=>deviceCard(d,plan)).join('')}</div></div>`;
+  return html;
+}
+function renderDemandOverview(plan){
+  const d=plan.demand||summarizeDemand(plan.rows); const rows=plan.rows.filter(r=>r.active);
+  const tableRows=rows.map(r=>`<tr><td>${escapeHtml(r.sku||'')}</td><td>${escapeHtml(r.name||'')}</td><td class="num">${fmtFlex(r.stockMax,2)}</td><td class="num">${fmtFlex(r.demand.annualDemand,1)}</td><td class="num">${fmtFlex(r.demand.weeklyDemand,2)}</td><td class="num">${fmtFlex(r.demand.selectedDemand,2)}</td><td class="num">${formatMoney(toNumber(r.unitPrice))}</td><td class="num">${formatMoney(r.demand.weeklyRevenue)}</td><td class="num">${formatMoney(r.demand.annualRevenue)}</td><td>${demandBadge(r.demand.demandFlag)}</td></tr>`).join('');
+  return `<div class="demand-card"><div class="summary-head"><h3>Demand / revenue overview</h3><span class="status neutral">${rows.length} lines</span></div><div class="stat-grid"><div class="stat"><span>Stock value</span><strong>${formatMoney(d.stockValue)}</strong></div><div class="stat"><span>Weekly revenue</span><strong>${formatMoney(d.weeklyRevenue)}</strong></div><div class="stat"><span>Annual revenue</span><strong>${formatMoney(d.annualRevenue)}</strong></div><div class="stat"><span>Need ${fmtFlex(selectedNeedWeeks(),1)} wks</span><strong>${fmtFlex(d.selectedDemand,1)}</strong></div></div><p class="demand-empty">Demand mode: annual revenue remains annual quantity x price; weekly revenue = annual revenue / 52 / selected need weeks. Stock Max mode: Stock Max is annualized over the Proposal timeframe, so annual and weekly revenue change with the factor.</p>${rows.length?`<div class="demand-scroll"><table><thead><tr><th>SKU</th><th>Name</th><th class="num">Stock Max</th><th class="num">Annual demand</th><th class="num">Weekly demand</th><th class="num">Need timeframe</th><th class="num">Price</th><th class="num">Weekly revenue</th><th class="num">Annual revenue</th><th>Need</th></tr></thead><tbody>${tableRows}</tbody></table></div>`:''}</div>`;
+}
+function deviceCard(d,plan){
+  const util=d.capacity?d.used/d.capacity:0; const status=util>1?'bad':util>.88?'warn':'good';
+  const model=d.device?.model || plan.device?.model || 'Device';
+  const override=deviceOverrideModel(plan.temp,d.index);
+  const overrideNote=override?'<small>Individual override</small>':'';
+  return `<div class="device-card"><div class="device-title"><div class="device-title-main">${TEMP_ICON[plan.temp]} Device #${d.index}<small>${escapeHtml(model)}</small>${overrideNote}</div><div class="device-title-actions">${deviceChangeSelectHtml(d,plan)}<span class="status ${status}">${pct(util)}</span></div></div><div class="fillbar"><span style="width:${Math.min(100,util*100)}%"></span></div><div class="device-help">${fmtAreaValue(d.used,0)} / ${fmtAreaValue(d.capacity,0)} ${areaUnit()} used. Click a shelf/drawer to show or hide the products stored there.</div><div class="shelf-list">${d.shelves.map(s=>shelfHtml(s,d,plan)).join('')}</div></div>`;
+}
+function shelfHtml(s,d,plan){
+  const util=s.area?s.used/s.area:0; const id=safeId('shelf_'+plan.temp+'_'+d.index+'_'+s.index);
+  const rows=s.allocations.length?s.allocations.map(a=>`<div class="alloc-mini"><strong>${qtyLabel(a.qty)} x ${escapeHtml(a.sku||'SKU')}</strong> \u00b7 ${escapeHtml(a.name||'')}<br><span>${escapeHtml(a.packageSize)} \u00b7 ${fmtArea(a.area,1)}</span>${a.overflow?' <span class="status bad">Overflow</span>':''}</div>`).join(''):'<div class="alloc-mini">No products assigned.</div>';
+  return `<div class="shelf" id="${id}"><button class="shelf-btn" onclick="toggleShelf('${id}')"><div class="shelf-line"><span>${escapeHtml(prettyShelfLabel(s.label))}<span class="shelf-toggle">show/hide</span></span><span>${fmtAreaValue(s.used,0)} / ${fmtAreaValue(s.area,0)} ${areaUnit()}</span></div><div class="fillbar"><span style="width:${Math.min(100,util*100)}%"></span></div></button><div class="shelf-detail"><div class="shelf-products">${rows}</div></div></div>`;
+}
+function toggleShelf(id){const el=document.getElementById(id); if(el) el.classList.toggle('open');}
+window.toggleShelf=toggleShelf;
+function renderBins(){
+  const rows=EXCEL_DATA.bins.filter(b=>b.region===state.region || b.region==='NA');
+  const tr=rows.map(b=>`<tr><td>${escapeHtml(b.region)}</td><td>${escapeHtml(b.temp)}</td><td>${escapeHtml(b.model)}</td><td class="num">${fmtLengthValue(b.depth,2)}</td><td class="num">${fmtLengthValue(b.width,2)}</td><td class="num">${fmtLengthValue(b.height,2)}</td><td class="num">${fmtAreaValue(b.footprint,1)}</td></tr>`).join('');
+  return `<div class="reference-card"><div class="summary-head"><h3>Bin reference</h3><span class="status neutral">from Excel</span></div><p class="space-note">Bins are shown for physical reference. They are not part of the Excel appliance count formula. Units follow the selected Region: EMEA = cm/cm², NA = in/in².</p><div style="overflow:auto;margin-top:10px"><table style="min-width:680px"><thead><tr><th>Region</th><th>Temperature</th><th>Model</th><th class="num">Depth ${lengthUnit()}</th><th class="num">Width ${lengthUnit()}</th><th class="num">Height ${lengthUnit()}</th><th class="num">Footprint ${areaUnit()}</th></tr></thead><tbody>${tr}</tbody></table></div></div>`;
+}
+function rtRefrigeratorCountFromCalc(c){
+  if(!state.rtUseAppliances) return '';
+  const rows=(c.rows||[]).filter(r=>r.active&&r.temp==='RT');
+  const totalArea=rows.reduce((s,r)=>s+(Number.isFinite(r.area)?r.area:0),0);
+  const maxUnitSurface=rows.reduce((m,r)=>Math.max(m,(Number.isFinite(r.unitSurface)&&r.unitSurface>0)?r.unitSurface:0),0);
+  const rtFridge=refrigeratorEquivalentForArea(totalArea,maxUnitSurface);
+  return Number.isFinite(rtFridge.count)?rtFridge.count:0;
+}
+function updateKpis(){const c=calcCache||calculate(); const missingCount=Number.isFinite(c.lookupMissing)?c.lookupMissing:c.missing; const rtBadge=rtRefrigeratorCountFromCalc(c); const rtAppliances=Number.isFinite(Number(rtBadge))?Number(rtBadge):0; const applianceTotal=(Number(c.applianceCount)||0)+rtAppliances; setText('kRows',c.rows.filter(r=>r.active).length); setText('kArea',fmtAreaValue(c.totalArea,0)); setText('kAreaUnit',areaUnit()+' total'); setText('kAppliances',applianceTotal); setText('kMissing',missingCount); setText('kMaxUtil',pct(c.maxUtil)); setText('kStockValue',formatMoney(c.demand.stockValue)); setText('kWeeklyRevenue',formatMoney(c.demand.weeklyRevenue)); setText('kAnnualRevenue',formatMoney(c.demand.annualRevenue)); setText('kWeeklyBasis',revenueBasisText()); setText('kAnnualBasis',annualBasisText()); setText('c_f',c.plans['4C'].devices.length); setText('c_x',c.plans['-20C'].devices.length); setText('c_rt',rtBadge); setText('c_m',rtBadge); renderDevicePanel();}
+function captureTableView(){
+  const wrap=document.querySelector('.twrap');
+  const active=document.activeElement;
+  const view={top:wrap?wrap.scrollTop:0,left:wrap?wrap.scrollLeft:0,focus:null};
+  if(active && active.dataset && active.dataset.row!=null && active.dataset.key){
+    view.focus={row:active.dataset.row,key:active.dataset.key,start:active.selectionStart,end:active.selectionEnd,displaySurface:active.dataset.displaySurface==='1',value:active.value};
+  }
+  return view;
+}
+function restoreTableView(view){
+  if(!view) return;
+  requestAnimationFrame(()=>{
+    const wrap=document.querySelector('.twrap');
+    if(wrap){wrap.scrollTop=view.top||0; wrap.scrollLeft=view.left||0;}
+    if(view.focus){
+      const el=document.querySelector(`[data-row="${view.focus.row}"][data-key="${view.focus.key}"]`);
+      if(el){
+        try{el.focus({preventScroll:true});}catch(e){el.focus();}
+        if(view.focus.displaySurface && view.focus.value!=null) el.value=view.focus.value;
+        if(typeof el.setSelectionRange==='function' && view.focus.start!=null){try{el.setSelectionRange(view.focus.start, view.focus.end);}catch(e){}}
+      }
+    }
+    if(wrap){wrap.scrollTop=view.top||0; wrap.scrollLeft=view.left||0;}
+  });
+}
+function recalcRender(view){calcCache=calculate(); renderTable(); renderViz(); updateKpis(); syncControls(); restoreTableView(view);}
+
+function updateRow(i,key,value){const view=captureTableView(); state.rows[i]=normalizeRow(state.rows[i]||{}); state.rows[i][key]=value; if(key==='temperature') state.rows[i][key]=canonicalTemp(value); recalcRender(view); saveState();}
+function updateManualSurfaceInput(i,value){const view=captureTableView(); state.rows[i]=normalizeRow(state.rows[i]||{}); const converted=areaFromDisplay(value); state.rows[i].manualUnitSurface=Number.isFinite(converted)&&converted>0?String(converted):''; recalcRender(view); saveState();}
+function addRow(){state.rows.push(defaultRow(state.tab==='-20C'?'-20C':'4C')); recalcRender(); saveState();}
+function deleteRow(i){state.rows.splice(i,1); if(!state.rows.length) state.rows.push(defaultRow('4C')); recalcRender(); saveState();}
+function clearAll(){if(confirm('Clear all products?')){state.rows=[defaultRow('4C'),defaultRow('-20C')]; recalcRender(); saveState();}}
+function onSearch(v){state.search=v; renderTable(); saveState();}
+function onTempFilter(v){state.tempFilter=v; renderTable(); saveState();}
+function onSortMode(v){state.sortMode=v||'import'; renderTable(); syncControls(); saveState();}
+function onFillTarget(v){const n=toNumber(v); if(Number.isFinite(n)){state.fillTarget=n>2?n/100:n; recalcRender(); saveState();}}
+function onAccessReserve(v){const n=toNumber(v); if(Number.isFinite(n)){state.accessReserve=n>1?n/100:n; recalcRender(); saveState();}}
+function onNeedWeeks(v){const n=toNumber(v); if(Number.isFinite(n)&&n>0){state.needWeeks=n; recalcRender(); saveState();}}
+function onProposalWeeks(v){const n=toNumber(v); if(Number.isFinite(n)&&n>0){state.proposalWeeks=n; recalcRender(); saveState();}}
+function onCurrency(v){state.currency=normalizeCurrencyCode(v); syncCurrencyDropdowns(); recalcRender(); saveState();}
+function onCalcMode(v){state.calcMode=v==='demand'?'demand':'stockMax'; if(state.calcMode==='demand' && isInitiallyProposed()) state.needFor=String(state.needWeeks||4); updateCalcIntervalVisibility(); recalcRender(); saveState();}
+function onDeviceChoice(temp,value){state.deviceChoices={...{'4C':'auto','-20C':'auto'}, ...(state.deviceChoices||{})}; state.deviceChoices[temp]=value||'auto'; normalizeDeviceOverrides(); state.deviceOverrides[temp]={}; recalcRender(); saveState();}
+function onDeviceOverride(temp,index,value){
+  normalizeDeviceOverrides();
+  const key=String(index);
+  if(!state.deviceOverrides[temp]) state.deviceOverrides[temp]={};
+  if(!value || value==='auto') delete state.deviceOverrides[temp][key];
+  else state.deviceOverrides[temp][key]=value;
+  recalcRender();
+  saveState();
+}
+function onRtUseAppliances(checked){state.rtUseAppliances=!!checked; recalcRender(); saveState();}
+function onNeedFor(v){state.needFor=String(v||'4'); const n=toNumber(state.needFor); if(Number.isFinite(n)&&n>0) state.needWeeks=n; recalcRender(); saveState();}
+function onProposalTimeframe(v){onProposalWeeks(v);}
+function onCenterType(v){state.centerType=v; recalcRender(); saveState();}
+function onRegion(v){state.region=v; state.currency=defaultCurrencyForRegion(v); state.deviceChoices={'4C':'auto','-20C':'auto'}; state.deviceOverrides={'4C':{},'-20C':{}}; activeDevicePanel=null; recalcRender(); saveState();}
+function onProjectName(v){state.projectName=v; saveState();}
+function switchTab(tab){state.tab=tab; renderViz(); saveState();}
+window.updateRow=updateRow; window.updateManualSurfaceInput=updateManualSurfaceInput; window.addRow=addRow; window.deleteRow=deleteRow; window.clearAll=clearAll; window.onSearch=onSearch; window.onTempFilter=onTempFilter; window.onSortMode=onSortMode; window.onFillTarget=onFillTarget; window.onAccessReserve=onAccessReserve; window.onNeedWeeks=onNeedWeeks; window.onProposalWeeks=onProposalWeeks; window.onCurrency=onCurrency; window.onCalcMode=onCalcMode; window.onDeviceChoice=onDeviceChoice; window.onDeviceOverride=onDeviceOverride; window.onNeedFor=onNeedFor; window.onProposalTimeframe=onProposalTimeframe; window.onCenterType=onCenterType; window.onRegion=onRegion; window.onProjectName=onProjectName; window.switchTab=switchTab; window.toggleDevicePanel=toggleDevicePanel; window.closeDevicePanel=closeDevicePanel;
+
+function parseDelimited(text){
+  const sep = text.includes(';') && !text.includes(',') ? ';' : ','; const rows=[]; let row=[], cell='', q=false;
+  for(let i=0;i<text.length;i++){const ch=text[i], nx=text[i+1]; if(ch==='"'){if(q&&nx==='"'){cell+='"';i++;}else q=!q;} else if(ch===sep && !q){row.push(cell);cell='';} else if((ch==='\n'||ch==='\r')&&!q){if(ch==='\r'&&nx==='\n')i++; row.push(cell); rows.push(row); row=[]; cell='';} else cell+=ch;}
+  if(cell||row.length){row.push(cell);rows.push(row);} return rows;
+}
+function findCol(headers, aliases){const hs=headers.map(h=>normalizeText(h).replace(/[^a-z0-9\u00b5-]/g,'')); for(const a of aliases){const key=normalizeText(a).replace(/[^a-z0-9\u00b5-]/g,''); const idx=hs.findIndex(h=>h===key||h.includes(key)); if(idx>=0) return idx;} return -1;}
+function parseRows(aoa){
+  let best={row:0,score:-1}; for(let r=0;r<Math.min(12,aoa.length);r++){const h=aoa[r]||[]; let score=0; if(findCol(h,['sku','catalog number','cat no','catalog'])>=0)score++; if(findCol(h,['name','product name','description'])>=0)score++; if(findCol(h,['package size','size','content amount'])>=0)score++; if(findCol(h,['stock max','stock','qty','quantity','proposal'])>=0)score++; if(findCol(h,['temperature','temp','storage'])>=0)score++; if(findCol(h,['annual consumption','yearly consumption','jahresbedarf','jahresverbrauch'])>=0)score++; if(findCol(h,['unit price','price','einzelpreis'])>=0)score++; if(score>best.score) best={row:r,score};}
+  const h=aoa[best.row]||[]; const cSku=findCol(h,['sku','catalog number','catalog no','cat no','cat#']); const cName=findCol(h,['name','product name','product','description']); const cSize=findCol(h,['package size','pack size','size','content amount']); const cStock=findCol(h,['stock max','stock max.','stock','qty','quantity','proposal']); const cAnnual=findCol(h,['annual consumption','yearly consumption','annual demand','jahresbedarf','jahresverbrauch','bedarf jahr']); const cPrice=findCol(h,['unit price','price','unit cost','cost','einzelpreis','preis']); const cManual=findCol(h,['manual unit surface cm2','manual cm2','manual surface','benötigte fläche','benoetigte flaeche','surface cm2','unit surface cm2']); const cManualIn=findCol(h,['manual unit surface in2','manual in2','manual surface in2','surface in2','unit surface in2','manual unit surface in²','manual in²','surface in²','unit surface in²']); const cTemp=findCol(h,['temperature','temp','storage','storage temp','storage condition','lagerbedingung','lagerung','lagertemperatur','lager temperatur']); const cNote=findCol(h,['note','notes','comment']);
+  const out=[]; for(let r=best.row+1;r<aoa.length;r++){const row=aoa[r]||[]; const manualRaw=cManualIn>=0?areaFromDisplayUnit(row[cManualIn],'in2'):(cManual>=0?row[cManual]:''); const obj={sku:cSku>=0?row[cSku]:'', name:cName>=0?row[cName]:'', packageSize:cSize>=0?row[cSize]:'', manualUnitSurface:manualRaw, stockMax:cStock>=0?row[cStock]:'', annualConsumption:cAnnual>=0?row[cAnnual]:'', unitPrice:cPrice>=0?row[cPrice]:'', temperature:canonicalTemp(cTemp>=0?row[cTemp]:'4C')||'4C', note:cNote>=0?row[cNote]:''}; if(isActive(obj)) out.push(normalizeRow(obj));}
+  return out;
+}
+function handleImportFile(file){
+  if(!file) return; const name=file.name.toLowerCase(); const reader=new FileReader();
+  reader.onload=e=>{try{let rows=[]; if(name.endsWith('.json')){const data=JSON.parse(e.target.result); rows=Array.isArray(data)?data:(data.rows||[]);} else if(name.endsWith('.csv')){rows=parseRows(parseDelimited(e.target.result));} else {if(!window.XLSX) throw new Error('SheetJS library not loaded. Please use CSV or JSON.'); const wb=XLSX.read(e.target.result,{type:'array'}); const ws=wb.Sheets[wb.SheetNames[0]]; const aoa=XLSX.utils.sheet_to_json(ws,{header:1,defval:''}); rows=parseRows(aoa);} if(!Array.isArray(rows)||!rows.length) throw new Error('No rows found.'); importedRows=rows.map(normalizeRow); projectImported=false; state.rows=importedRows; setText('setupImportStatus',importedRows.length+' products imported.'); const app=document.getElementById('app'); if(app) app.style.display='flex'; closeSetup(); recalcRender(); saveState(); toast(importedRows.length+' products imported.');}catch(err){toast('Import failed: '+err.message);}};
+  if(name.endsWith('.xlsx')||name.endsWith('.xls')||name.endsWith('.xltx')) reader.readAsArrayBuffer(file); else reader.readAsText(file);
+}
+function projectRowFromSnapshotRow(r){
+  const get=(...keys)=>{for(const k of keys){if(r && r[k]!==undefined && r[k]!==null && r[k]!== '') return r[k];} return '';};
+  return normalizeRow({
+    sku:get('SKU','sku','Catalog Number','Catalog No'),
+    name:get('Name','name','Product Name','Description'),
+    packageSize:get('Package Size','packageSize','Pack Size','Content amount','Content Amount'),
+    manualUnitSurface:(get('Manual Unit Surface in2','Manual in2','Manual Surface in2','Unit Surface in2')!==''?areaFromDisplayUnit(get('Manual Unit Surface in2','Manual in2','Manual Surface in2','Unit Surface in2'),'in2'):get('Manual Unit Surface cm2','Manual cm2','manualUnitSurface','Manual Surface cm2')),
+    stockMax:get('Stock Max','stockMax','Required storage qty','Required Storage Qty','Layout Qty'),
+    annualConsumption:get('Annual Consumption','annualConsumption','Annual Demand','Yearly Consumption'),
+    unitPrice:get('Unit Price','unitPrice','Price'),
+    temperature:canonicalTemp(get('Temperature','temperature','Storage Condition','Storage'))||'4C',
+    note:get('Notes','Note','note')
+  });
+}
+function rowsFromProjectPayload(project){
+  if(Array.isArray(project?.rows) && project.rows.length) return project.rows.map(normalizeRow);
+  const snapshotRows=project?.snapshot?.productList?.displayedRows;
+  if(Array.isArray(snapshotRows) && snapshotRows.length) return snapshotRows.map(projectRowFromSnapshotRow);
+  const productRows=project?.productList?.displayedRows;
+  if(Array.isArray(productRows) && productRows.length) return productRows.map(projectRowFromSnapshotRow);
+  return [];
+}
+function calcModeFromProject(project){
+  if(project?.calcMode==='demand') return 'demand';
+  if(project?.calcMode==='stockMax') return 'stockMax';
+  const label=String(project?.snapshot?.controls?.calculation || project?.controls?.calculation || '').toLowerCase();
+  return label.includes('demand') || label.includes('bedarf') ? 'demand' : 'stockMax';
+}
+function deviceChoiceFromProjectLabel(label){
+  const text=String(label||'');
+  if(!text || /automatic|automatik/i.test(text)) return 'auto';
+  const m=text.match(/(?:Use only|Nur)\s+([^—·(]+)/i);
+  return m ? m[1].trim() : 'auto';
+}
+function projectStateFromPayload(project){
+  const controls=project?.snapshot?.controls || project?.controls || {};
+  const rows=rowsFromProjectPayload(project);
+  if(!rows.length) throw new Error('Project JSON missing rows or snapshot product rows.');
+  const deviceControls=controls.deviceSelection || {};
+  const imported={
+    centerType: project.centerType || controls.supplyCenterType || state.centerType,
+    region: project.region || controls.region || state.region,
+    fillTarget: 0.90,
+    accessReserve: 0,
+    calcMode: calcModeFromProject(project),
+    needFor: project.needFor || controls.needFor || state.needFor,
+    needWeeks: Number.isFinite(Number(project.needWeeks)) ? Number(project.needWeeks) : state.needWeeks,
+    proposalWeeks: Number.isFinite(Number(project.proposalWeeks)) ? Number(project.proposalWeeks) : (Number.isFinite(Number(controls.proposalTimeframeWeeks)) ? Number(controls.proposalTimeframeWeeks) : state.proposalWeeks),
+    currency: normalizeCurrencyCode(project.currency || controls.currency || state.currency),
+    tempFilter: project.tempFilter || controls.productTemperatureFilter || 'all',
+    search: project.search ?? controls.productSearch ?? '',
+    sortMode: project.sortMode || controls.productSort || 'import',
+    deviceChoices: {
+      '4C': project.deviceChoices?.['4C'] || deviceChoiceFromProjectLabel(deviceControls['4C']),
+      '-20C': project.deviceChoices?.['-20C'] || deviceChoiceFromProjectLabel(deviceControls['-20C'])
+    },
+    deviceOverrides: {
+      '4C': {...((project.deviceOverrides||{})['4C']||{})},
+      '-20C': {...((project.deviceOverrides||{})['-20C']||{})}
+    },
+    rtUseAppliances: project.rtUseAppliances === true || String(deviceControls.RT||'').toLowerCase().includes('use refrigerators'),
+    tab: project.tab || controls.activeVisualTab || '4C',
+    projectName: project.projectName || '',
+    rows
+  };
+  if(imported.calcMode==='demand' && String(imported.needFor||'').toLowerCase().startsWith('initial')) imported.needFor=String(imported.needWeeks||4);
+  if(!validTemps().includes(imported.tab) && imported.tab!=='bins') imported.tab='4C';
+  return imported;
+}
+function handleProjectFile(file){
+  if(!file) return;
+  const r=new FileReader();
+  r.onload=e=>{
+    try{
+      const p=JSON.parse(e.target.result);
+      const imported=projectStateFromPayload(p);
+      state={...state,...imported,rows:imported.rows.map(normalizeRow)};
+      const panel=p?.snapshot?.controls?.activeDevicePanel || p?.controls?.activeDevicePanel || null;
+      activeDevicePanel=['4C','-20C','RT'].includes(panel) ? panel : null;
+      projectImported=true;
+      importedRows=null;
+      setText('setupImportStatus','Project imported: '+state.rows.length+' products restored.');
+      const app=document.getElementById('app'); if(app) app.style.display='flex';
+      closeSetup();
+      recalcRender();
+      saveState();
+      toast('Project snapshot imported.');
+    }catch(err){toast('Project import failed: '+err.message);}
+  };
+  r.readAsText(file);
+}
+window.handleImportFile=handleImportFile; window.handleProjectFile=handleProjectFile;
+function downloadBlob(name, mime, data){const blob=new Blob([data],{type:mime}); const url=URL.createObjectURL(blob); const a=document.createElement('a'); a.href=url; a.download=name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(url),500);}
+function rowsForExport(){const c=calcCache||calculate(); return c.rows.filter(r=>r.active).map(r=>({SKU:r.sku,Name:r.name,'Package Size':r.packageSize,'Manual Unit Surface cm2':state.rows[r.rowId]?.manualUnitSurface||'','Stock Max':r.enteredStockMax,'Required storage qty':r.layoutQty,'Annual Consumption':r.annualConsumption,'Annual Qty Used For Revenue':Number.isFinite(r.demand.annualDemand)?r.demand.annualDemand:'','Weekly Qty Used For Revenue':Number.isFinite(r.demand.weeklyDemand)?r.demand.weeklyDemand:'','Unit Price':r.unitPrice,Temperature:TEMP_LABEL[r.temp]||r.temp,'Unit Surface cm2':Number.isFinite(r.unitSurface)?r.unitSurface:'','Occupied Surface cm2':Number.isFinite(r.area)?r.area:'','Stock Value':Number.isFinite(r.demand.stockValue)?r.demand.stockValue:'','Weekly Revenue':Number.isFinite(r.demand.weeklyRevenue)?r.demand.weeklyRevenue:'','Annual Revenue':Number.isFinite(r.demand.annualRevenue)?r.demand.annualRevenue:'','Need for selected period':Number.isFinite(r.demand.selectedDemand)?r.demand.selectedDemand:'','Revenue Basis':r.demand.basis||'','Storage Location':r.storageLocation,'Device #':r.deviceNo,Status:r.statusText,Notes:r.note}));}
+function exportCsv(){const rows=rowsForExport(); const headers=Object.keys(rows[0]||{SKU:'',Name:'','Package Size':'','Stock Max':'','Annual Consumption':'','Unit Price':'',Temperature:''}); const csv=[headers.join(';')].concat(rows.map(r=>headers.map(h=>'"'+String(r[h]??'').replace(/"/g,'""')+'"').join(';'))).join('\n'); downloadBlob('supply_center_stock_list.csv','text/csv;charset=utf-8',csv);}
+
+function reportTempRank(temp){return temp==='4C'?1:(temp==='-20C'?2:(temp==='RT'?3:9));}
+function reportTimeframeLabel(){return state.calcMode==='demand' ? ('Need for '+fmtFlex(selectedNeedWeeks(),1)+' weeks') : ('Proposal timeframe '+fmtFlex(state.proposalWeeks,1)+' weeks');}
+function reportCalculationLabel(){return calcModeLabel()+' · '+reportTimeframeLabel();}
+function reportSortedRows(calc){
+  const cmp=(a,b)=>String(a||'').localeCompare(String(b||''), undefined, {numeric:true,sensitivity:'base'});
+  return (calc.rows||[]).filter(r=>r.active).slice().sort((a,b)=>reportTempRank(a.temp)-reportTempRank(b.temp)||cmp(a.name,b.name)||cmp(a.sku,b.sku));
+}
+function reportRtSummary(calc){
+  const rows=(calc.rows||[]).filter(r=>r.active&&r.temp==='RT');
+  const totalQty=rows.reduce((s,r)=>s+(Number.isFinite(r.layoutQty)?r.layoutQty:0),0);
+  const totalArea=rows.reduce((s,r)=>s+(Number.isFinite(r.area)?r.area:0),0);
+  const maxUnitSurface=rows.reduce((m,r)=>Math.max(m,(Number.isFinite(r.unitSurface)&&r.unitSurface>0)?r.unitSurface:0),0);
+  const fridge=state.rtUseAppliances ? refrigeratorEquivalentForArea(totalArea,maxUnitSurface) : {devices:[],count:0,capacity:0,interior:0,util:0,mix:'customer-provided RT storage'};
+  return {rows,totalQty,totalArea,maxUnitSurface,fridge,missing:rows.filter(r=>r.lookupMissing&&!r.manualSurfaceUsed).length,manual:rows.filter(r=>r.manualSurfaceUsed).length};
+}
+function reportPlanSummaryRow(calc,temp){
+  const plan=calc.plans[temp];
+  const totalCapacity=plan.totalCapacity || planTotalCapacity(plan) || 0;
+  const interior=plan.devices.length?plan.devices.reduce((s,d)=>s+(Number(d.device?.area)||0),0):(Number(plan.device?.area)||0);
+  return {temperature:TEMP_LABEL[temp]||temp, icon:TEMP_ICON[temp]||'', storageType:temp, appliances:plan.devices.length, modelMix:modelMixLabelFromDevices(plan.devices.map(d=>d.device)), totalInterior:interior, maxFill:totalCapacity, occupied:plan.totalArea, utilization:totalCapacity?plan.totalArea/totalCapacity:NaN, products:plan.rows.filter(r=>r.active).length, missing:plan.missing, selection:deviceChoiceLabel(temp)};
+}
+function reportApplianceSummaries(calc){
+  const rows=[reportPlanSummaryRow(calc,'4C'), reportPlanSummaryRow(calc,'-20C')];
+  const rt=reportRtSummary(calc);
+  if(rt.rows.length || state.rtUseAppliances){
+    rows.push({temperature:'RT / room temperature', icon:TEMP_ICON.RT, storageType:'RT', appliances:state.rtUseAppliances?rt.fridge.count:'customer space', modelMix:state.rtUseAppliances?rt.fridge.mix:'Customer-provided RT storage', totalInterior:state.rtUseAppliances?rt.fridge.interior:'', maxFill:state.rtUseAppliances?rt.fridge.capacity:'', occupied:rt.totalArea, utilization:state.rtUseAppliances?rt.fridge.util:NaN, products:rt.rows.length, missing:rt.missing, selection:state.rtUseAppliances?'Use refrigerators for RT storage':'Customer provides RT storage space'});
+  }
+  return rows;
+}
+function reportArticleExportRows(calc){
+  return reportSortedRows(calc).map((r,idx)=>({
+    '#':idx+1,
+    'Storage condition':TEMP_LABEL[r.temp]||r.temp,
+    SKU:r.sku||'',
+    Name:r.name||'',
+    'Package Size':r.packageSize||'',
+    'Storage qty':Number.isFinite(r.layoutQty)?r.layoutQty:'',
+    'cm2 per unit':Number.isFinite(r.unitSurface)?r.unitSurface:'',
+    'Storage surface cm2':Number.isFinite(r.area)?r.area:'',
+    'Stock Max':Number.isFinite(r.enteredStockMax)?r.enteredStockMax:'',
+    'Annual demand':Number.isFinite(r.demand?.annualDemand)?r.demand.annualDemand:'',
+    'Unit price':Number.isFinite(toNumber(r.unitPrice))?toNumber(r.unitPrice):'',
+    'Stock value':Number.isFinite(r.demand?.stockValue)?r.demand.stockValue:'',
+    'Weekly revenue':Number.isFinite(r.demand?.weeklyRevenue)?r.demand.weeklyRevenue:'',
+    'Annual revenue':Number.isFinite(r.demand?.annualRevenue)?r.demand.annualRevenue:'',
+    'Storage location':r.storageLocation||'',
+    Status:r.statusText||'',
+    Notes:r.note||''
+  }));
+}
+function reportDeviceSections(calc){
+  const sections=[];
+  ['4C','-20C'].forEach(temp=>{
+    const plan=calc.plans[temp];
+    (plan.devices||[]).forEach(d=>{
+      const util=d.capacity?d.used/d.capacity:NaN;
+      const model=d.device?.model || plan.device?.model || 'Device';
+      const rows=[];
+      (d.shelves||[]).forEach(s=>{
+        if(!(s.allocations||[]).length){rows.push({shelf:prettyShelfLabel(s.label), sku:'', name:'No products assigned', packageSize:'', quantity:'', unitSurface:'', surface:'', notes:''});}
+        (s.allocations||[]).forEach(a=>rows.push({
+          shelf:prettyShelfLabel(s.label),
+          sku:a.sku||'',
+          name:a.name||'',
+          packageSize:a.packageSize||'',
+          quantity:Number.isFinite(a.qty)?a.qty:'',
+          unitSurface:Number.isFinite(a.unitSurface)?a.unitSurface:'',
+          surface:Number.isFinite(a.area)?a.area:'',
+          notes:a.note||'',
+          overflow:a.overflow?'Overflow':''
+        }));
+      });
+      sections.push({kind:'device', temp, icon:TEMP_ICON[temp]||'', temperature:TEMP_LABEL[temp]||temp, deviceNumber:d.index, model, description:d.device?.variant||'', region:d.device?.region||state.region, interior:Number(d.device?.area)||'', maxFill:d.capacity, occupied:d.used, utilization:util, shelves:(d.shelves||[]).length, rows});
+    });
+  });
+  const rt=reportRtSummary(calc);
+  if(state.rtUseAppliances && (rt.rows.length || rt.fridge.count)){
+    sections.push({kind:'rt', temp:'RT', icon:TEMP_ICON.RT, temperature:'RT / room temperature', deviceNumber:'rough equivalent', model:rt.fridge.mix||'n/a', description:'Rough refrigerator-equivalent comparison only. No detailed RT shelf/device assignment is generated.', region:state.region, interior:rt.fridge.interior, maxFill:rt.fridge.capacity, occupied:rt.totalArea, utilization:rt.fridge.util, shelves:'n/a', rows:rt.rows.map(r=>({shelf:'RT surface overview', sku:r.sku||'', name:r.name||'', packageSize:r.packageSize||'', quantity:Number.isFinite(r.layoutQty)?r.layoutQty:'', unitSurface:Number.isFinite(r.unitSurface)?r.unitSurface:'', surface:Number.isFinite(r.area)?r.area:'', notes:r.note||'', overflow:''}))});
+  }
+  return sections;
+}
+function reportCoverData(calc){
+  const rtAppliances=Number(rtRefrigeratorCountFromCalc(calc))||0;
+  return {
+    title:'Supply Center Capacity Planner',
+    project:state.projectName||'Unnamed project',
+    generatedAt:new Date().toLocaleString(),
+    centerType:state.centerType,
+    region:state.region,
+    calculation:reportCalculationLabel(),
+    currency:currencyDisplayLabel(),
+    maxFill:'90%',
+    productLines:(calc.rows||[]).filter(r=>r.active).length,
+    occupiedSurface:calc.totalArea,
+    appliances:(Number(calc.applianceCount)||0)+rtAppliances,
+    missingDimensions:Number.isFinite(calc.lookupMissing)?calc.lookupMissing:calc.missing,
+    stockValue:calc.demand?.stockValue,
+    weeklyRevenue:calc.demand?.weeklyRevenue,
+    annualRevenue:calc.demand?.annualRevenue,
+    weeklyBasis:revenueBasisText(),
+    annualBasis:annualBasisText(),
+    applianceSummaries:reportApplianceSummaries(calc),
+    articleRows:reportArticleExportRows(calc),
+    deviceSections:reportDeviceSections(calc)
+  };
+}
+function htmlCell(v){return escapeHtml(v==null?'':v);}
+function htmlNum(v,d=0){return Number.isFinite(v)?fmtFlex(v,d):htmlCell(v);}
+function htmlAreaNum(v,d=0){return Number.isFinite(v)?fmtAreaValue(v,d):htmlCell(v);}
+function reportSummaryTableHtml(rows){
+  const body=rows.map(r=>`<tr><td>${htmlCell((r.icon? r.icon+' ' : '')+r.temperature)}</td><td>${htmlCell(r.appliances)}</td><td>${htmlCell(r.modelMix)}</td><td class="num">${htmlAreaNum(r.totalInterior,0)}</td><td class="num">${htmlAreaNum(r.maxFill,0)}</td><td class="num">${htmlAreaNum(r.occupied,0)}</td><td class="num">${Number.isFinite(r.utilization)?pct(r.utilization):'n/a'}</td><td>${htmlCell(r.selection)}</td></tr>`).join('');
+  return `<table><thead><tr><th>Storage</th><th>Appliances</th><th>Model mix / assumption</th><th class="num">Interior ${areaUnit()}</th><th class="num">Max fill ${areaUnit()}</th><th class="num">Occupied ${areaUnit()}</th><th class="num">Utilization</th><th>Selection</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+function reportArticlesTableHtml(rows){
+  const body=rows.map(r=>`<tr><td class="num">${htmlCell(r['#'])}</td><td>${htmlCell(r['Storage condition'])}</td><td>${htmlCell(r.SKU)}</td><td>${htmlCell(r.Name)}</td><td>${htmlCell(r['Package Size'])}</td><td class="num">${htmlNum(r['Storage qty'],0)}</td><td class="num">${htmlAreaNum(r['cm2 per unit'],1)}</td><td class="num">${htmlAreaNum(r['Storage surface cm2'],1)}</td><td class="num">${htmlNum(r['Stock Max'],0)}</td><td class="num">${htmlNum(r['Annual demand'],1)}</td><td class="num">${Number.isFinite(r['Unit price'])?formatMoney(r['Unit price']):'n/a'}</td><td class="num">${Number.isFinite(r['Annual revenue'])?formatMoney(r['Annual revenue']):'n/a'}</td><td>${htmlCell(r['Storage location'])}</td><td>${htmlCell(r.Status)}</td><td>${htmlCell(r.Notes)}</td></tr>`).join('');
+  return `<table class="small"><thead><tr><th>#</th><th>Storage</th><th>SKU</th><th>Name</th><th>Package Size</th><th class="num">Storage qty</th><th class="num">${areaUnit()}/unit</th><th class="num">Surface ${areaUnit()}</th><th class="num">Stock Max</th><th class="num">Annual demand</th><th class="num">Unit price</th><th class="num">Annual revenue</th><th>Storage location</th><th>Status</th><th>Notes</th></tr></thead><tbody>${body}</tbody></table>`;
+}
+function reportDevicePageHtml(section){
+  const body=(section.rows||[]).map(r=>`<tr><td>${htmlCell(r.shelf)}</td><td>${htmlCell(r.sku)}</td><td>${htmlCell(r.name)}</td><td>${htmlCell(r.packageSize)}</td><td class="num">${htmlNum(r.quantity,2)}</td><td class="num">${htmlAreaNum(r.unitSurface,1)}</td><td class="num">${htmlAreaNum(r.surface,1)}</td><td>${htmlCell(r.notes)}</td><td>${htmlCell(r.overflow)}</td></tr>`).join('');
+  return `<section class="page"><div class="page-head"><h2>${htmlCell(section.icon+' '+section.temperature+' · Device '+section.deviceNumber)}</h2><span>${htmlCell(section.model)}</span></div><div class="device-desc"><strong>Model description:</strong> ${htmlCell(section.description||'n/a')}<br><strong>Region:</strong> ${htmlCell(section.region)} · <strong>Interior surface:</strong> ${htmlAreaNum(section.interior,0)} ${areaUnit()} · <strong>Max fill 90%:</strong> ${htmlAreaNum(section.maxFill,0)} ${areaUnit()} · <strong>Occupied:</strong> ${htmlAreaNum(section.occupied,0)} ${areaUnit()} · <strong>Utilization:</strong> ${Number.isFinite(section.utilization)?pct(section.utilization):'n/a'} · <strong>Shelves/drawers:</strong> ${htmlCell(section.shelves)}</div><h3>Storage list</h3><table><thead><tr><th>Shelf / drawer</th><th>SKU</th><th>Name</th><th>Package Size</th><th class="num">Qty</th><th class="num">${areaUnit()}/unit</th><th class="num">Surface ${areaUnit()}</th><th>Notes</th><th>Status</th></tr></thead><tbody>${body||'<tr><td colspan="9">No products assigned.</td></tr>'}</tbody></table></section>`;
+}
+function buildPrintReportHtml(){
+  const calc=calcCache||calculate();
+  const data=reportCoverData(calc);
+  const revenue=`<div class="cards"><div><span>Stock value</span><strong>${formatMoney(data.stockValue)}</strong><small>Layout Qty x price</small></div><div><span>Weekly revenue</span><strong>${formatMoney(data.weeklyRevenue)}</strong><small>${htmlCell(data.weeklyBasis)}</small></div><div><span>Annual revenue</span><strong>${formatMoney(data.annualRevenue)}</strong><small>${htmlCell(data.annualBasis)}</small></div></div>`;
+  const devicePages=data.deviceSections.map(reportDevicePageHtml).join('');
+  return `<!doctype html><html><head><meta charset="UTF-8"><title>Supply Center Project Print Report</title><style>@page{size:A4;margin:14mm}*{box-sizing:border-box}body{font-family:Arial,Helvetica,sans-serif;color:#1f2937;margin:0;background:#fff}h1,h2,h3{margin:0 0 8px}p{line-height:1.35}.page{break-after:page;page-break-after:always;min-height:260mm;padding:0}.page:last-child{break-after:auto;page-break-after:auto}.cover-band{background:#e71316;color:#fff;padding:22px 26px;border-radius:12px;margin-bottom:18px}.cover-band h1{font-size:26px}.cover-band p{margin:6px 0 0;font-size:13px}.meta{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.meta div,.cards div{border:1px solid #dfe4ea;border-radius:9px;padding:9px;background:#f8fafc}.meta span,.cards span{display:block;font-size:9px;font-weight:800;text-transform:uppercase;color:#797a7d;letter-spacing:.04em}.meta strong,.cards strong{display:block;font-size:16px;margin-top:4px;color:#262262}.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:10px 0 16px}.cards small{display:block;color:#797a7d;font-size:9px;margin-top:3px}table{width:100%;border-collapse:collapse;margin-top:8px;font-size:9.2px}th{background:#54585a;color:#fff;text-align:left;padding:6px;border:1px solid #54585a}td{padding:5px;border:1px solid #dfe4ea;vertical-align:top}tr:nth-child(even) td{background:#fafafa}.num{text-align:right}.small{font-size:7.8px}.section-title{margin:18px 0 8px;color:#262262;border-bottom:2px solid #e71316;padding-bottom:5px}.page-head{display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #e71316;padding-bottom:8px;margin-bottom:12px}.page-head h2{font-size:18px;color:#262262}.page-head span{font-size:12px;font-weight:800;color:#54585a;text-align:right}.device-desc{border:1px solid #dfe4ea;background:#f8fafc;border-radius:9px;padding:10px;margin-bottom:12px;font-size:11px;line-height:1.5}.footer{position:fixed;bottom:5mm;left:14mm;right:14mm;font-size:8px;color:#797a7d;border-top:1px solid #dfe4ea;padding-top:4px}@media print{body{print-color-adjust:exact;-webkit-print-color-adjust:exact}}</style></head><body><section class="page"><div class="cover-band"><h1>${htmlCell(data.title)}</h1><p>Project overview for standard refrigerators, freezers, and optional RT refrigerator-equivalent storage.</p></div><div class="meta"><div><span>Project</span><strong>${htmlCell(data.project)}</strong></div><div><span>Generated</span><strong>${htmlCell(data.generatedAt)}</strong></div><div><span>Region</span><strong>${htmlCell(data.region)}</strong></div><div><span>Supply Center Type</span><strong>${htmlCell(data.centerType)}</strong></div><div><span>Calculation</span><strong>${htmlCell(data.calculation)}</strong></div><div><span>Currency</span><strong>${htmlCell(data.currency)}</strong></div><div><span>Product lines</span><strong>${htmlCell(data.productLines)}</strong></div><div><span>Appliances</span><strong>${htmlCell(data.appliances)}</strong></div><div><span>Missing dimensions</span><strong>${htmlCell(data.missingDimensions)}</strong></div></div><h2 class="section-title">Required appliances by storage condition</h2>${reportSummaryTableHtml(data.applianceSummaries)}<h2 class="section-title">Revenue expectation</h2>${revenue}</section><section class="page"><div class="page-head"><h2>Article overview</h2><span>Sorted by storage condition, then name</span></div>${reportArticlesTableHtml(data.articleRows)}</section>${devicePages}<div class="footer">Supply Center Capacity Planner · Generated ${htmlCell(data.generatedAt)}</div></body></html>`;
+}
+function printProjectReport(){
+  const html=buildPrintReportHtml();
+  const w=window.open('', '_blank');
+  if(!w){downloadBlob('supply_center_project_print_report.html','text/html;charset=utf-8',html); toast('Print preview was blocked. HTML report downloaded instead.'); return;}
+  w.document.open(); w.document.write(html); w.document.close();
+  setTimeout(()=>{try{w.focus(); w.print();}catch(e){}},450);
+}
+function aoaSheet(aoa,widths){const ws=XLSX.utils.aoa_to_sheet(aoa); if(widths) ws['!cols']=widths.map(w=>({wch:w})); return ws;}
+function safeSheetName(name,used){let base=String(name||'Sheet').replace(/[\\/?*:\[\]]/g,' ').replace(/\s+/g,' ').trim()||'Sheet'; base=base.slice(0,31); let out=base, n=2; while(used[out]){const suffix=' '+n++; out=base.slice(0,31-suffix.length)+suffix;} used[out]=true; return out;}
+function addSheet(wb,used,name,aoa,widths){XLSX.utils.book_append_sheet(wb,aoaSheet(aoa,widths),safeSheetName(name,used));}
+function coverSheetAoa(data){
+  const aoa=[];
+  aoa.push(['Supply Center Capacity Planner']);
+  aoa.push(['Project',data.project,'Generated',data.generatedAt]);
+  aoa.push(['Supply Center Type',data.centerType,'Region',data.region,'Currency',data.currency]);
+  aoa.push(['Calculation',data.calculation,'Max fill',data.maxFill]);
+  aoa.push([]);
+  aoa.push(['Revenue expectation','','']);
+  aoa.push(['Stock value',data.stockValue,'Layout Qty x price']);
+  aoa.push(['Weekly revenue',data.weeklyRevenue,data.weeklyBasis]);
+  aoa.push(['Annual revenue',data.annualRevenue,data.annualBasis]);
+  aoa.push([]);
+  aoa.push(['Required appliances by storage condition']);
+  aoa.push(['Storage','Appliances','Model mix / assumption','Interior '+areaUnitPlain(),'Max fill '+areaUnitPlain(),'Occupied '+areaUnitPlain(),'Utilization','Selection','Products','Missing dimensions']);
+  data.applianceSummaries.forEach(r=>aoa.push([r.temperature,r.appliances,r.modelMix,areaToDisplay(r.totalInterior),areaToDisplay(r.maxFill),areaToDisplay(r.occupied),Number.isFinite(r.utilization)?r.utilization:'',r.selection,r.products,r.missing]));
+  aoa.push([]);
+  aoa.push(['KPI','Value']);
+  aoa.push(['Product lines',data.productLines]);
+  aoa.push(['Occupied surface '+areaUnitPlain(),areaToDisplay(data.occupiedSurface)]);
+  aoa.push(['Appliances total',data.appliances]);
+  aoa.push(['Missing dimensions',data.missingDimensions]);
+  return aoa;
+}
+function articleSheetAoa(data){
+  const rows=data.articleRows;
+  const headers=['#','Storage condition','SKU','Name','Package Size','Storage qty',areaUnitPlain()+' per unit','Storage surface '+areaUnitPlain(),'Stock Max','Annual demand','Unit price','Stock value','Weekly revenue','Annual revenue','Storage location','Status','Notes'];
+  return [headers].concat(rows.map(r=>[r['#'],r['Storage condition'],r.SKU,r.Name,r['Package Size'],r['Storage qty'],areaToDisplay(r['cm2 per unit']),areaToDisplay(r['Storage surface cm2']),r['Stock Max'],r['Annual demand'],r['Unit price'],r['Stock value'],r['Weekly revenue'],r['Annual revenue'],r['Storage location'],r.Status,r.Notes]));
+}
+function deviceSheetAoa(section){
+  const aoa=[];
+  aoa.push([section.temperature+' · Device '+section.deviceNumber, section.model]);
+  aoa.push(['Model description',section.description||'n/a']);
+  aoa.push(['Region',section.region,'Interior surface '+areaUnitPlain(),areaToDisplay(section.interior),'Max fill 90% '+areaUnitPlain(),areaToDisplay(section.maxFill),'Occupied '+areaUnitPlain(),areaToDisplay(section.occupied),'Utilization',Number.isFinite(section.utilization)?section.utilization:'']);
+  aoa.push(['Shelves/drawers',section.shelves]);
+  aoa.push([]);
+  aoa.push(['Storage list']);
+  const headers=['Shelf / drawer','SKU','Name','Package Size','Qty',areaUnitPlain()+' per unit','Surface '+areaUnitPlain(),'Notes','Status'];
+  aoa.push(headers);
+  (section.rows||[]).forEach(r=>aoa.push([r.shelf,r.sku,r.name,r.packageSize,r.quantity,areaToDisplay(r.unitSurface),areaToDisplay(r.surface),r.notes,r.overflow]));
+  return aoa;
+}
+function exportXlsx(){
+  const calc=calcCache||calculate();
+  const data=reportCoverData(calc);
+  if(!window.XLSX){exportCsv(); toast('SheetJS library not loaded. CSV fallback exported.'); return;}
+  const wb=XLSX.utils.book_new(); const used={};
+  addSheet(wb,used,'Cover',coverSheetAoa(data),[28,18,18,18,18,18,18,18,18,22]);
+  addSheet(wb,used,'Article overview',articleSheetAoa(data),[6,18,16,42,18,13,13,16,12,14,12,14,14,14,28,18,28]);
+  data.deviceSections.forEach(section=>addSheet(wb,used,`${section.temp} Device ${section.deviceNumber}`,deviceSheetAoa(section),[18,16,42,18,12,14,14,28,12,12]));
+  XLSX.writeFile(wb,'supply_center_project_overview.xlsx');
+}
+
+function productListRowsForSnapshot(calc){
+  const previousFilter=state.tempFilter;
+  state.tempFilter='all';
+  const q=normalizeText(state.search);
+  let visible=(calc.rows||[]).filter(r=>r.active).filter(r=>{
+    if(q){
+      const hay=normalizeText([r.sku,r.name,r.packageSize,r.temperature,r.note,r.annualConsumption,r.unitPrice,r.storageLocation].join(' '));
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  visible=sortVisibleRows(visible);
+  state.tempFilter=previousFilter;
+  return visible;
+}
+function productSnapshotRow(r,idx){
+  return {
+    '#': idx+1,
+    SKU: r.sku||'',
+    Name: r.name||'',
+    'Package Size': r.packageSize||'',
+    'Manual Unit Surface cm2': state.rows[r.rowId]?.manualUnitSurface||'',
+    'Known cm2 per unit': Number.isFinite(r.unitSurface)?r.unitSurface:'',
+    'Stock Max': r.enteredStockMax,
+    'Annual Consumption': r.annualConsumption,
+    'Unit Price': r.unitPrice,
+    Temperature: TEMP_LABEL[r.temp]||r.temp,
+    'Required storage qty': r.layoutQty,
+    Notes: r.note||'',
+    'Occupied Surface cm2': Number.isFinite(r.area)?r.area:'',
+    'Storage Location': r.storageLocation||'',
+    'Device #': r.deviceNo||'',
+    Status: r.statusText||'',
+    'Stock Value': Number.isFinite(r.demand?.stockValue)?r.demand.stockValue:'',
+    'Weekly Revenue': Number.isFinite(r.demand?.weeklyRevenue)?r.demand.weeklyRevenue:'',
+    'Annual Revenue': Number.isFinite(r.demand?.annualRevenue)?r.demand.annualRevenue:''
+  };
+}
+function planSnapshot(plan){
+  const totalCapacity=plan.totalCapacity || planTotalCapacity(plan) || 0;
+  const interiorTotal=plan.devices.length?plan.devices.reduce((s,d)=>s+(Number.isFinite(d.device?.area)?d.device.area:0),0):(plan.device?.area||0);
+  return {
+    temperature: TEMP_LABEL[plan.temp]||plan.temp,
+    modelMix: modelMixLabelFromDevices(plan.devices.map(d=>d.device)),
+    modelPool: getDeviceCandidates(plan.temp).map(d=>d.model),
+    deviceSelection: deviceChoiceLabel(plan.temp),
+    appliances: plan.devices.length,
+    totalInteriorSurfaceCm2: interiorTotal,
+    totalMaxFillCm2: totalCapacity,
+    occupiedSurfaceCm2: plan.totalArea,
+    averageUtilization: totalCapacity ? plan.totalArea/totalCapacity : 0,
+    productsWithMissingDimensions: plan.missing,
+    devices: plan.devices.map(d=>({
+      deviceNumber: d.index,
+      model: d.device?.model||'',
+      maxFillCm2: d.capacity,
+      occupiedCm2: d.used,
+      utilization: d.capacity?d.used/d.capacity:0,
+      shelves: (d.shelves||[]).map(s=>({
+        shelfNumber: s.index,
+        label: prettyShelfLabel(s.label),
+        maxFillCm2: s.area,
+        occupiedCm2: s.used,
+        utilization: s.area?s.used/s.area:0,
+        products: (s.allocations||[]).map(a=>({
+          sku: a.sku||'',
+          name: a.name||'',
+          packageSize: a.packageSize||'',
+          quantity: a.qty,
+          occupiedCm2: a.area,
+          unitSurfaceCm2: a.unitSurface,
+          overflow: !!a.overflow
+        }))
+      }))
+    }))
+  };
+}
+function rtSnapshot(calc){
+  const rows=(calc.rows||[]).filter(r=>r.active&&r.temp==='RT');
+  const totalQty=rows.reduce((s,r)=>s+(Number.isFinite(r.layoutQty)?r.layoutQty:0),0);
+  const totalArea=rows.reduce((s,r)=>s+(Number.isFinite(r.area)?r.area:0),0);
+  const maxUnitSurface=rows.reduce((m,r)=>Math.max(m,(Number.isFinite(r.unitSurface)&&r.unitSurface>0)?r.unitSurface:0),0);
+  const rtFridge=state.rtUseAppliances ? refrigeratorEquivalentForArea(totalArea,maxUnitSurface) : {count:0,capacity:0,interior:0,util:0,mix:'customer-provided RT storage'};
+  return {
+    useRefrigeratorsForRtStorage: !!state.rtUseAppliances,
+    assumption: state.rtUseAppliances ? 'RT products are compared against refrigerator-equivalent surface.' : 'Customer provides RT storage space; no RT appliance calculation is performed.',
+    productCount: rows.length,
+    requiredStorageQty: totalQty,
+    knownStorageSurfaceCm2: totalArea,
+    refrigeratorEquivalent: {
+      requiredAppliances: rtFridge.count,
+      modelMix: rtFridge.mix,
+      maxFillCm2: rtFridge.capacity,
+      averageUtilization: rtFridge.util
+    },
+    products: rows.map((r,idx)=>productSnapshotRow(r,idx))
+  };
+}
+function snapshotHtml(){
+  const vcontent=document.getElementById('vcontent');
+  const app=document.getElementById('app');
+  return {
+    activeVisualPanelHtml: vcontent ? vcontent.innerHTML : '',
+    stockListTableHtml: document.getElementById('productTable') ? document.getElementById('productTable').outerHTML : '',
+    kpiHtml: document.querySelector('.kpis') ? document.querySelector('.kpis').outerHTML : '',
+    headerControlsHtml: document.querySelector('.premier-ctrl') ? document.querySelector('.premier-ctrl').outerHTML : '',
+    stockListToolbarHtml: document.querySelector('.ptoolbar') ? document.querySelector('.ptoolbar').outerHTML : '',
+    appHtml: app ? app.outerHTML : ''
+  };
+}
+function buildProjectSnapshot(){
+  const calc=calcCache||calculate();
+  const rtAppliances=Number(rtRefrigeratorCountFromCalc(calc))||0;
+  const allStorageRows=productListRowsForSnapshot(calc);
+  return {
+    snapshotType: 'current display snapshot with stock list set to all storage conditions',
+    exportedAt: new Date().toISOString(),
+    controls: {
+      supplyCenterType: state.centerType,
+      region: state.region,
+      currency: currencyDisplayLabel(),
+      calculation: calcModeLabel(),
+      needFor: state.needFor,
+      proposalTimeframeWeeks: state.proposalWeeks,
+      productSearch: state.search||'',
+      productTemperatureFilter: 'all',
+      productTemperatureFilterLabel: 'All storage conditions',
+      productSort: state.sortMode||'import',
+      activeVisualTab: state.tab,
+      activeDevicePanel: activeDevicePanel||'',
+      deviceSelection: {
+        '4C': deviceChoiceLabel('4C'),
+        '-20C': deviceChoiceLabel('-20C'),
+        RT: state.rtUseAppliances ? 'Use refrigerators for RT storage' : 'Customer provides RT storage space'
+      },
+      deviceOverrides: state.deviceOverrides || {'4C':{},'-20C':{}}
+    },
+    kpis: {
+      rows: (calc.rows||[]).filter(r=>r.active).length,
+      totalOccupiedSurfaceCm2: calc.totalArea,
+      appliances: (Number(calc.applianceCount)||0)+rtAppliances,
+      missingDimensions: Number.isFinite(calc.lookupMissing)?calc.lookupMissing:calc.missing,
+      maxUtilization: calc.maxUtil,
+      stockValue: calc.demand?.stockValue,
+      weeklyRevenue: calc.demand?.weeklyRevenue,
+      annualRevenue: calc.demand?.annualRevenue,
+      weeklyRevenueBasis: revenueBasisText(),
+      annualRevenueBasis: annualBasisText()
+    },
+    productList: {
+      filterAppliedForExport: 'all',
+      searchText: state.search||'',
+      sortMode: state.sortMode||'import',
+      displayedRows: allStorageRows.map(productSnapshotRow),
+      rowCount: allStorageRows.length
+    },
+    appliancePlanning: {
+      '4C': planSnapshot(calc.plans['4C']),
+      '-20C': planSnapshot(calc.plans['-20C']),
+      RT: rtSnapshot(calc)
+    },
+    bins: (EXCEL_DATA.bins||[]).filter(b=>b.region===state.region || b.region==='NA'),
+    htmlSnapshot: snapshotHtml()
+  };
+}
+function exportProject(){
+  state.tempFilter='all';
+  const filter=document.getElementById('tempFilterList'); if(filter) filter.value='all';
+  recalcRender();
+  const project={
+    ...state,
+    exportFormatVersion:'display-snapshot-v1',
+    exportedAt:new Date().toISOString(),
+    snapshot: buildProjectSnapshot()
+  };
+  saveState();
+  const pad2 = n => String(n).padStart(2,'0');
+  const now = new Date();
+  const exportDate = String(now.getFullYear()) + pad2(now.getMonth()+1) + pad2(now.getDate());
+  const safeFilePart = value => String(value||'').trim()
+    .replace(/[\/:*?"<>|]+/g,' ')
+    .replace(/[^A-Za-z0-9_ .-]+/g,' ')
+    .replace(/\s+/g,'_')
+    .replace(/_+/g,'_')
+    .replace(/^_+|_+$/g,'');
+  const projectInput = document.getElementById('projectName');
+  const centerTypePart = safeFilePart(state.centerType || 'SupplyCenter') || 'SupplyCenter';
+  const projectNamePart = safeFilePart(state.projectName || (projectInput ? projectInput.value : ''));
+  const exportFilename = projectNamePart
+    ? `${exportDate}_${centerTypePart}_${projectNamePart}_Project.json`
+    : `${exportDate}_${centerTypePart}_Project.json`;
+  downloadBlob(exportFilename,'application/json;charset=utf-8',JSON.stringify(project,null,2));
+  toast('Project snapshot exported with Stock List filter set to All storage conditions.');
+}
+function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface in2':'Manual Unit Surface cm2'; const manualSample=areaToDisplay(120); const headers=['SKU','Name','Package Size',manualHeader,'Stock Max','Annual Consumption','Unit Price','Temperature','Notes']; const sample=[['23225','Thermo Scientific Pierce BCA Protein Assay Kits','1 L','',1,52,10,'4C',''],['B49','Tampon TAE 50X 1L','1 L','',1,26,12,'-20C',''],['MANUAL-01','Manual area example','unknown size',manualSample,2,12,15,'4C','Manual area because size is not mapped'],['RT-01','Room temperature example','1 L','',3,36,8,'RT','RT Storage condition']]; if(window.XLSX){const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet([headers,...sample]); XLSX.utils.book_append_sheet(wb,ws,'Stock List'); XLSX.writeFile(wb,'stock_list_template_express_standard.xlsx');} else {const csv=[headers.join(';'),...sample.map(r=>r.join(';'))].join('\n'); downloadBlob('stock_list_template_express_standard.csv','text/csv;charset=utf-8',csv);}}
+window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
+
+loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{syncControls(); recalcRender();});
+
+</script>
+</body>
+</html>
