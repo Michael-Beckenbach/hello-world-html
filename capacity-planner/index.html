@@ -48,6 +48,7 @@ V37: Added per-device Change dropdowns in the shelf/device overview for individu
 V38: Changed Project Export file naming to YYYYMMDD_SupplyCenterType_ProjectName_Project.json.
 V39: Removed the version, type, region, and calculation badges from the visible header again and embedded this hidden internal change history in the HTML file.
 V40: Added manual article-size storage and management, then added visible release version and publication date.
+V41: Placed the manual sizes button beside Missing Dimensions and enabled clear in-row editing.
 -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -286,6 +287,24 @@ tr:hover td.manual-cell{background:#fff3f3}
 .hbtn:focus,.hselect:focus{outline:2px solid rgba(255,255,255,.95);outline-offset:2px}
 .hbtn:active{transform:translateY(1px);box-shadow:0 1px 5px rgba(0,0,0,.22)}
 .hselect{font-weight:900}
+
+.manual-save-control{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#manualSaveStatus{font-size:10px;max-width:230px;line-height:1.25;color:var(--dark-gray)}
+#manualSizesDialog{position:fixed;inset:0;margin:auto;max-height:calc(100vh - 40px);overflow:auto;width:min(760px,95vw);max-width:95vw;border:1px solid var(--g24);border-radius:12px;padding:22px;box-shadow:0 20px 60px rgba(0,0,0,.25);color:var(--text)}
+#manualSizesDialog::backdrop{background:rgba(0,0,0,.45)}
+#manualSizesDialog h2{font-size:18px;margin:0 0 8px}
+#manualSizesDialog p{font-size:12px;line-height:1.45;margin:8px 0}
+#manualSizesDialog .manual-form{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin:14px 0}
+#manualSizesDialog .manual-form label{display:flex;flex-direction:column;gap:4px;font-size:11px;font-weight:800}
+#manualSizesDialog input:not([type=file]){border:1px solid var(--g24);background:#fff;border-radius:5px;padding:7px;min-height:32px;font-size:12px;color:var(--text)}
+#manualSizesDialog .manual-table-wrap{max-height:300px;overflow:auto;border:1px solid var(--g12);border-radius:6px}
+#manualSizesDialog table{min-width:0;width:100%;table-layout:fixed}
+#manualSizesDialog thead{position:static}
+#manualSizesDialog th,#manualSizesDialog td{padding:8px;overflow-wrap:anywhere;white-space:normal}
+#manualSizesDialog td input{width:100%}
+#manualSizesDialog .manual-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+#manualSizesDialog .row-actions{display:flex;gap:4px;flex-wrap:wrap}
+
 </style>
 </head>
 <body>
@@ -439,9 +458,9 @@ tr:hover td.manual-cell{background:#fff3f3}
     <div class="kpi"><div class="klbl">Product lines</div><div class="kval" id="kRows">0</div><div class="ksub">active</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Occupied surface</div><div class="kval" id="kArea">0</div><div class="ksub" id="kAreaUnit">cm² total</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Appliances</div><div class="kval" id="kAppliances">0</div><div class="ksub">auto-calculated</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Stock value</div><div class="kval" id="kStockValue">n/a</div><div class="ksub">Layout Qty x price</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Weekly revenue</div><div class="kval" id="kWeeklyRevenue">n/a</div><div class="ksub" id="kWeeklyBasis">mode factor</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Annual revenue</div><div class="kval" id="kAnnualRevenue">n/a</div><div class="ksub" id="kAnnualBasis">mode based</div></div><div class="sdiv"></div>
-    <div class="kpi"><div class="klbl">Missing dimensions</div><div class="kval" id="kMissing">0</div><div class="ksub">package size not mapped</div></div><div class="sdiv"></div>
+    <div class="kpi"><div class="klbl">Missing dimensions</div><div class="kval" id="kMissing">0</div><div class="ksub">package size not mapped</div></div><div class="manual-save-control"><button type="button" class="btn btn-green" onclick="saveRowsToManualSizes()">+ add manual sizes</button><div id="manualSaveStatus" role="status" aria-live="polite"></div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Max utilization</div><div class="kval" id="kMaxUtil">0%</div><div class="ksub">highest device</div></div>
-    <div style="flex:1;text-align:center"><button type="button" onclick="saveRowsToManualSizes()">add manual sizes</button><div id="manualSaveStatus" role="status" aria-live="polite" style="font-size:10px;margin-top:3px"></div></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
+    <div style="flex:1"></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
   </div>
 
   <details class="feature-drawer no-print">
@@ -1888,7 +1907,7 @@ function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
 // Update this metadata for each published planner change; date is YYYY-MM-DD (Europe/Berlin).
-const PLANNER_RELEASE = Object.freeze({version:40, date:'2026-12-03'});
+const PLANNER_RELEASE = Object.freeze({version:41, date:'2026-12-03'});
 function renderReleaseInfo(){
   const [year,month,day]=PLANNER_RELEASE.date.split('-');
   const label='Version '+PLANNER_RELEASE.version+' · Published '+day+'.'+month+'.'+year;
@@ -1923,8 +1942,30 @@ function manualMessage(message){document.getElementById('manualMessage').textCon
 function renderManualSizes(){
   const body=document.getElementById('manualSizesList'); if(!body) return; body.innerHTML='';
   for(const [key,entry] of [...effectiveManualSizes()].sort((a,b)=>a[1].sku.localeCompare(b[1].sku))){
-    const tr=document.createElement('tr'); for(const value of [entry.sku, String(entry.areaCm2), localManualSizes.has(key)?'Browser':'Repository']){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}
-    const td=document.createElement('td'), button=document.createElement('button'); button.type='button';button.textContent='Edit';button.addEventListener('click',()=>editManualSize(key));td.appendChild(button);tr.appendChild(td);body.appendChild(tr);
+    const tr=document.createElement('tr');
+    const skuCell=document.createElement('td'), areaCell=document.createElement('td'), sourceCell=document.createElement('td'), actionsCell=document.createElement('td');
+    skuCell.textContent=entry.sku; areaCell.textContent=String(entry.areaCm2); sourceCell.textContent=localManualSizes.has(key)?'Browser':'Repository';
+    const actions=document.createElement('div'); actions.className='row-actions';
+    const edit=document.createElement('button'); edit.type='button'; edit.className='btn btn-out'; edit.textContent='Edit'; edit.setAttribute('aria-label','Edit '+entry.sku);
+    edit.addEventListener('click',()=>{
+      const sku=document.createElement('input'); sku.type='text'; sku.value=entry.sku; sku.setAttribute('aria-label','Article number for '+entry.sku);
+      const area=document.createElement('input'); area.type='number'; area.min='0.000001'; area.step='any'; area.value=String(entry.areaCm2); area.setAttribute('aria-label','Area in cm² for '+entry.sku);
+      skuCell.replaceChildren(sku); areaCell.replaceChildren(area);
+      const save=document.createElement('button'); save.type='button'; save.className='btn btn-green'; save.textContent='Save';
+      const cancel=document.createElement('button'); cancel.type='button'; cancel.className='btn btn-out'; cancel.textContent='Cancel';
+      cancel.addEventListener('click',()=>{renderManualSizes();manualMessage('Edit cancelled.');});
+      save.addEventListener('click',()=>{
+        const name=sku.value.trim(), newKey=skuKey(name), value=Number(area.value);
+        if(!name || !area.value.trim() || !Number.isFinite(value) || value<=0){manualMessage('Enter an article number and a positive area in cm².');return;}
+        if(newKey!==key && effectiveManualSizes().has(newKey)){manualMessage('Article number already exists.');return;}
+        if(newKey!==key && repoManualSizes.has(key)){manualMessage('Repository article numbers cannot be renamed here. Add a new article instead.');return;}
+        const next=new Map(localManualSizes); if(newKey!==key) next.delete(key); next.set(newKey,{sku:name,areaCm2:value});
+        try{persistManualSizes(next);}catch(e){manualMessage('Could not save in this browser: '+e.message);return;}
+        renderManualSizes();recalcRender();manualMessage('Saved '+name+' in this browser.');
+      });
+      actions.replaceChildren(save,cancel);area.focus();area.select();manualMessage('Edit the values in this row, then select Save.');
+    });
+    actions.appendChild(edit);actionsCell.appendChild(actions);tr.append(skuCell,areaCell,sourceCell,actionsCell);body.appendChild(tr);
   }
 }
 function saveRowsToManualSizes(){
@@ -1978,6 +2019,13 @@ loadLocalManualSizes();
 loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{renderReleaseInfo(); document.getElementById('manualSizesForm').addEventListener('submit',saveManualSize); syncControls(); recalcRender(); loadRepoManualSizes();});
 
 </script>
-<dialog id="manualSizesDialog" style="max-width:620px;width:95%;border:1px solid #cbd5e1;border-radius:12px;padding:20px"><h2>Manual article sizes</h2><p>Values are cm² per unit. They override the package lookup and are saved in this browser. Changes do not update GitHub.</p><form id="manualSizesForm"><label>Article number <input id="manualSku" required autocomplete="off"></label> <label>Area (cm²) <input id="manualArea" type="number" min="0.000001" step="any" required></label> <button type="submit">Add</button> <button type="button" onclick="cancelManualEdit()">Cancel edit</button></form><p id="manualMessage" role="status" aria-live="polite"></p><div style="max-height:250px;overflow:auto"><table style="width:100%"><thead><tr><th>Article number</th><th>cm² / unit</th><th>Source</th><th></th></tr></thead><tbody id="manualSizesList"></tbody></table></div><p><button type="button" onclick="exportManualSizes()">Export JSON</button> <label>Import JSON <input type="file" accept=".json,application/json" onchange="importManualSizes(this)"></label></p><p><small>Import merges entries and rejects conflicting duplicates. To share defaults, commit an exported JSON file as manual-sizes/manual-sizes.json. Browser entries take priority over repository defaults.</small></p><button type="button" onclick="document.getElementById('manualSizesDialog').close()">Close</button></dialog>
+<dialog id="manualSizesDialog" aria-labelledby="manualDialogTitle">
+<h2 id="manualDialogTitle">Manual article sizes</h2>
+<p>Values are cm² per unit and override the package lookup. Changes are saved in this browser and do not update GitHub.</p>
+<form id="manualSizesForm" class="manual-form"><label>Article number <input id="manualSku" required autocomplete="off"></label><label>Area (cm²) <input id="manualArea" type="number" min="0.000001" step="any" required></label><button class="btn btn-green" type="submit">+ Add</button><button class="btn btn-out" type="button" onclick="cancelManualEdit()">Clear</button></form>
+<p id="manualMessage" role="status" aria-live="polite"></p>
+<div class="manual-table-wrap"><table><thead><tr><th>Article number</th><th>cm² / unit</th><th>Source</th><th>Actions</th></tr></thead><tbody id="manualSizesList"></tbody></table></div>
+<div class="manual-actions"><button class="btn btn-out" type="button" onclick="exportManualSizes()">Export JSON</button><label>Import JSON <input type="file" accept=".json,application/json" onchange="importManualSizes(this)"></label></div>
+<p><small>Import merges entries and rejects conflicting duplicates. To share defaults, commit an exported JSON file as manual-sizes/manual-sizes.json. Browser entries take priority over repository defaults.</small></p><button class="btn btn-out" type="button" onclick="document.getElementById('manualSizesDialog').close()">Close</button></dialog>
 </body>
 </html>
