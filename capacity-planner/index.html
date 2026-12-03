@@ -49,6 +49,7 @@ V38: Changed Project Export file naming to YYYYMMDD_SupplyCenterType_ProjectName
 V39: Removed the version, type, region, and calculation badges from the visible header again and embedded this hidden internal change history in the HTML file.
 V40: Added manual article-size storage and management, then added visible release version and publication date.
 V41: Placed the manual sizes button beside Missing Dimensions and enabled clear in-row editing.
+V42: Formatted the publication date with an English month abbreviation and placed manual sizes beside import options.
 -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -66,7 +67,7 @@ button,input,select{font:inherit}
 button{cursor:pointer}
 .no-print{}
 .modal-ov{position:fixed;inset:0;background:rgba(0,0,0,.52);display:flex;align-items:center;justify-content:center;z-index:999}
-.modal{background:#fff;border-radius:14px;width:min(900px,94vw);max-height:92vh;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.3);display:flex;flex-direction:column}
+.modal{background:#fff;border-radius:14px;width:min(900px,94vw);height:min(684px,92vh);max-height:92vh;overflow:hidden;box-shadow:0 24px 64px rgba(0,0,0,.3);display:flex;flex-direction:column}
 .mhead{background:linear-gradient(90deg,var(--dark-red),var(--red));color:#fff;padding:22px 28px;position:relative}
 .mhead h2{font-size:21px;font-weight:800}
 .mhead p{font-size:13px;opacity:.88;margin-top:6px;line-height:1.45}
@@ -77,6 +78,8 @@ button{cursor:pointer}
 .sfield small{display:block;font-weight:500;color:var(--g64);text-transform:none;letter-spacing:0;margin-top:2px}
 .sfield input,.sfield select{width:100%;padding:10px;border:1.5px solid var(--g24);border-radius:7px;font-weight:800;text-align:center;background:#fff;color:var(--text)}
 .sfield input:focus,.sfield select:focus{outline:none;border-color:var(--teal)}
+.setup-cards{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:12px}
+@media (max-width:650px){.setup-cards{grid-template-columns:1fr}}
 .setup-card{border:1px solid var(--g12);background:#f8fafc;border-radius:12px;padding:14px;box-shadow:0 6px 18px rgba(38,34,98,.06)}
 .setup-card h3{font-size:14px;margin-bottom:5px}
 .setup-card p{font-size:12px;color:var(--g64);line-height:1.45;margin-bottom:10px}
@@ -326,9 +329,10 @@ tr:hover td.manual-cell{background:#fff3f3}
         <div class="sfield" id="sProposalGroup"><label>Proposal timeframe<small>Weeks for revenue fallback</small></label><select id="s_proposalTimeframe"><option value="1">1 week</option><option value="2">2 weeks</option><option value="3">3 weeks</option><option value="4" selected>4 weeks</option><option value="8">8 weeks</option><option value="13">13 weeks / quarter</option><option value="26">26 weeks / half year</option><option value="52">52 weeks / year</option></select></div>
         <div class="sfield"><label>Start data<small>Sample or empty</small></label><select id="s_startMode"><option value="sample" selected>Load Excel sample</option><option value="empty">Empty planning</option></select></div>
       </div>
+      <div class="setup-cards">
       <div class="setup-card">
         <h3>Import options</h3>
-        <p><strong>Stock List Import</strong> accepts Excel/CSV/JSON with columns such as SKU, Name, Package Size, Stock Max, and Temperature. <strong>Project Import</strong> loads saved tool projects.</p>
+        <p>Import stock lists (Excel, CSV or JSON) or a saved project.</p>
         <div class="setup-actions">
           <button class="btn btn-out" onclick="downloadTemplate()" type="button">Stock List Template</button>
           <label class="btn btn-red" for="setupImportFile">Stock List Import</label><input id="setupImportFile" type="file" accept=".xlsx,.xls,.xltx,.csv,.json" onchange="handleImportFile(this.files[0])">
@@ -336,7 +340,8 @@ tr:hover td.manual-cell{background:#fff3f3}
           <span id="setupImportStatus" style="font-size:11px;font-weight:900;color:var(--teal)">No file imported yet.</span>
         </div>
       </div>
-      <div class="setup-actions" style="margin:12px 0"><button type="button" class="btn btn-out" onclick="openManualSizes()">Edit manual sizes</button></div>
+      <div class="setup-card"><h3>Manual sizes</h3><p>Review and edit saved article sizes.</p><button type="button" class="btn btn-out" onclick="openManualSizes()">Edit manual sizes</button></div>
+      </div>
       <div class="disclaimer"><strong>Disclaimer:</strong> This tool does not validate SKU-specific temperature requirements. Users must assign each SKU to the correct storage temperature. The Excel logic uses footprint surface internally in cm²; for NA the visible area entry/display is converted to in². Actual pack geometry, door clearance, and local safety rules must be checked separately.</div>
       <button class="btn-start" onclick="startPlanning()">Start Planning →</button>
     </div>
@@ -1907,10 +1912,11 @@ function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
 // Update this metadata for each published planner change; date is YYYY-MM-DD (Europe/Berlin).
-const PLANNER_RELEASE = Object.freeze({version:41, date:'2026-12-03'});
+const PLANNER_RELEASE = Object.freeze({version:42, date:'2026-12-03'});
 function renderReleaseInfo(){
   const [year,month,day]=PLANNER_RELEASE.date.split('-');
-  const label='Version '+PLANNER_RELEASE.version+' · Published '+day+'.'+month+'.'+year;
+  const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const label='Version '+PLANNER_RELEASE.version+' · Published '+Number(day)+'.'+months[Number(month)-1]+'.'+year;
   document.querySelectorAll('.release-info').forEach(el=>{el.textContent=label;});
   document.title='Supply Center Capacity Planner v'+PLANNER_RELEASE.version;
 }
