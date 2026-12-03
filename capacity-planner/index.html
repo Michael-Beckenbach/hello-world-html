@@ -50,6 +50,7 @@ V39: Removed the version, type, region, and calculation badges from the visible 
 V40: Added manual article-size storage and management, then added visible release version and publication date.
 V41: Placed the manual sizes button beside Missing Dimensions and enabled clear in-row editing.
 V42: Formatted the publication date with an English month abbreviation and placed manual sizes beside import options.
+V43: Added an email proposal for manually entered sizes.
 -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -1912,7 +1913,7 @@ function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
 // Update this metadata for each published planner change; date is YYYY-MM-DD (Europe/Berlin).
-const PLANNER_RELEASE = Object.freeze({version:42, date:'2026-12-03'});
+const PLANNER_RELEASE = Object.freeze({version:43, date:'2026-12-03'});
 function renderReleaseInfo(){
   const [year,month,day]=PLANNER_RELEASE.date.split('-');
   const months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
@@ -1974,6 +1975,12 @@ function renderManualSizes(){
     actions.appendChild(edit);actionsCell.appendChild(actions);tr.append(skuCell,areaCell,sourceCell,actionsCell);body.appendChild(tr);
   }
 }
+const MANUAL_PROPOSAL_SUBJECT='Supply_Center_Capacity_Planner_MANUAL_SIZES_Prpopsal';
+function manualProposalMailto(entries){
+  const payload=JSON.stringify({version:1,entries});
+  const body=['Sending this proposal helps make accurate article sizes available to everyone using the planner.','','MANUAL_SIZES_JSON_BEGIN',payload,'MANUAL_SIZES_JSON_END'].join('\r\n');
+  return 'mailto:michael.beckenbach@thermofisher.com?subject='+encodeURIComponent(MANUAL_PROPOSAL_SUBJECT)+'&body='+encodeURIComponent(body);
+}
 function saveRowsToManualSizes(){
   const status=document.getElementById('manualSaveStatus');
   if(!manualRepoReady){status.textContent='Please wait until repository sizes have loaded.';return;}
@@ -1997,6 +2004,12 @@ function saveRowsToManualSizes(){
   if(missingSku.length) msg+='; missing article number in row(s): '+missingSku.join(', ')+'.';
   if(!candidates.size && !missingSku.length) msg='No manual sizes in the product list.';
   if(!manualRepoAvailable) msg+=' Repository defaults could not be checked.';
+  const proposal=[...candidates].filter(([key,entry])=>!conflicts.has(key) && (!existing.has(key) || existing.get(key).areaCm2===entry.areaCm2)).map(([,entry])=>entry);
+  if(proposal.length){
+    const url=manualProposalMailto(proposal);
+    if(url.length>1800){msg+=' Email draft too large; submit fewer products at a time.';}
+    else{msg+=' Email draft opened; review and send it.'; window.location.href=url;}
+  }
   status.textContent=msg;
 }
 function openManualSizes(){renderManualSizes(); manualMessage(manualSourceMessage); document.getElementById('manualSizesDialog').showModal();}
