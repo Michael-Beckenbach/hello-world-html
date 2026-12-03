@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Supply Center Capacity Planner v39</title>
+<title>Supply Center Capacity Planner</title>
 <!--
 INTERNAL CHANGE HISTORY - NOT RENDERED IN THE USER INTERFACE
-Guidance: Do not show the header badges for version, center type, region, or calculation mode in the visible header. Keep this information available in project reports and internal data only.
+Guidance: Show the release version and date; keep the center type, region, and calculation badges out of the visible header.
 
 V01: Created the first standalone Supply Center Express and Standard tool from the Premier Layouter style and Undercounter Calculator logic.
 V02: Balanced appliance filling, added access reserve, shelf and drawer toggle details, and demand and revenue fields.
@@ -47,6 +47,7 @@ V36: Renamed the tool to Supply Center Capacity Planner across UI, setup, and re
 V37: Added per-device Change dropdowns in the shelf/device overview for individual model overrides in automatic pool mode.
 V38: Changed Project Export file naming to YYYYMMDD_SupplyCenterType_ProjectName_Project.json.
 V39: Removed the version, type, region, and calculation badges from the visible header again and embedded this hidden internal change history in the HTML file.
+V40: Added manual article-size storage and management, then added visible release version and publication date.
 -->
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -292,6 +293,7 @@ tr:hover td.manual-cell{background:#fff3f3}
   <div class="modal">
     <div class="mhead">
       <h2>Supply Center Capacity Planner</h2>
+      <p class="release-info"></p>
       <p>Planning for standard refrigerators and freezers using the surface-area logic from the Undercounter Calculator.</p>
       <button class="mclose" id="setupCloseBtn" onclick="closeSetup()">×</button>
     </div>
@@ -334,6 +336,7 @@ tr:hover td.manual-cell{background:#fff3f3}
         <div class="hmeta">
           <input class="hproject no-print" id="projectName" placeholder="Supply Center / Project Name" oninput="onProjectName(this.value)" autocomplete="off">
           <div class="hinfo">
+            <span class="release-info" style="font-weight:800;color:#fff"></span>
             <span>Developer: Michael Beckenbach</span>
             <span id="hLastEdit"></span>
             <span class="hsep">·</span>
@@ -1884,6 +1887,14 @@ function exportProject(){
 function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface in2':'Manual Unit Surface cm2'; const manualSample=areaToDisplay(120); const headers=['SKU','Name','Package Size',manualHeader,'Stock Max','Annual Consumption','Unit Price','Temperature','Notes']; const sample=[['23225','Thermo Scientific Pierce BCA Protein Assay Kits','1 L','',1,52,10,'4C',''],['B49','Tampon TAE 50X 1L','1 L','',1,26,12,'-20C',''],['MANUAL-01','Manual area example','unknown size',manualSample,2,12,15,'4C','Manual area because size is not mapped'],['RT-01','Room temperature example','1 L','',3,36,8,'RT','RT Storage condition']]; if(window.XLSX){const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet([headers,...sample]); XLSX.utils.book_append_sheet(wb,ws,'Stock List'); XLSX.writeFile(wb,'stock_list_template_express_standard.xlsx');} else {const csv=[headers.join(';'),...sample.map(r=>r.join(';'))].join('\n'); downloadBlob('stock_list_template_express_standard.csv','text/csv;charset=utf-8',csv);}}
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
+// Update this metadata for each published planner change; date is YYYY-MM-DD (Europe/Berlin).
+const PLANNER_RELEASE = Object.freeze({version:40, date:'2026-12-03'});
+function renderReleaseInfo(){
+  const [year,month,day]=PLANNER_RELEASE.date.split('-');
+  const label='Version '+PLANNER_RELEASE.version+' · Published '+day+'.'+month+'.'+year;
+  document.querySelectorAll('.release-info').forEach(el=>{el.textContent=label;});
+  document.title='Supply Center Capacity Planner v'+PLANNER_RELEASE.version;
+}
 const MANUAL_SIZE_KEY='sc_manual_sizes_v1';
 let repoManualSizes=new Map(), localManualSizes=new Map(), editingManualKey=null;
 let manualSourceMessage='Repository defaults have not loaded yet.';
@@ -1964,7 +1975,7 @@ async function importManualSizes(input){
 }
 loadLocalManualSizes();
 
-loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{document.getElementById('manualSizesForm').addEventListener('submit',saveManualSize); syncControls(); recalcRender(); loadRepoManualSizes();});
+loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{renderReleaseInfo(); document.getElementById('manualSizesForm').addEventListener('submit',saveManualSize); syncControls(); recalcRender(); loadRepoManualSizes();});
 
 </script>
 <dialog id="manualSizesDialog" style="max-width:620px;width:95%;border:1px solid #cbd5e1;border-radius:12px;padding:20px"><h2>Manual article sizes</h2><p>Values are cm² per unit. They override the package lookup and are saved in this browser. Changes do not update GitHub.</p><form id="manualSizesForm"><label>Article number <input id="manualSku" required autocomplete="off"></label> <label>Area (cm²) <input id="manualArea" type="number" min="0.000001" step="any" required></label> <button type="submit">Add</button> <button type="button" onclick="cancelManualEdit()">Cancel edit</button></form><p id="manualMessage" role="status" aria-live="polite"></p><div style="max-height:250px;overflow:auto"><table style="width:100%"><thead><tr><th>Article number</th><th>cm² / unit</th><th>Source</th><th></th></tr></thead><tbody id="manualSizesList"></tbody></table></div><p><button type="button" onclick="exportManualSizes()">Export JSON</button> <label>Import JSON <input type="file" accept=".json,application/json" onchange="importManualSizes(this)"></label></p><p><small>Import merges entries and rejects conflicting duplicates. To share defaults, commit an exported JSON file as manual-sizes/manual-sizes.json. Browser entries take priority over repository defaults.</small></p><button type="button" onclick="document.getElementById('manualSizesDialog').close()">Close</button></dialog>

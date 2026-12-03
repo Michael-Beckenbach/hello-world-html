@@ -1,0 +1,3 @@
+# Capacity Planner releases
+
+For every published change to the Capacity Planner, increment the integer version in PLANNER_RELEASE in index.html and set its date to the publication date in Europe/Berlin (YYYY-MM-DD). The date can stay the same for multiple releases on the same day. Add a concise entry to the internal change history. The version and publication date must remain visible in the startup/settings window and main header, and the browser title must show the matching version. The publication date is a release date, separate from the user’s last edit. Verify the values in both views before release.
