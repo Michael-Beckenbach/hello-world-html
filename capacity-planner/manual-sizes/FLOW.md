@@ -1,6 +1,6 @@
 # Manual sizes approval flow
 
-Status: The Power Automate flow is saved and enabled. The designer reports 0 errors and 0 warnings; an end-to-end email, approval, GitHub run and cross-browser validation is still required. Flow: https://make.powerautomate.com/environments/Default-b67d722d-aa8a-4777-a169-ebeb7a6a3b67/flows/26fa40cd-8867-478c-87d7-7dac9c44dd8e/details
+Status: The Power Automate flow is saved and enabled. The designer reports 0 errors and 0 warnings. On 3.Dec.2026 an end-to-end test succeeded: email, approval, GitHub workflow and independent browser retrieval were verified. The test entry was removed after verification. Flow: https://make.powerautomate.com/environments/Default-b67d722d-aa8a-4777-a169-ebeb7a6a3b67/flows/26fa40cd-8867-478c-87d7-7dac9c44dd8e/details
 
 The planner opens an email addressed to Michael with subject `Supply_Center_Capacity_Planner_MANUAL_SIZES_Prpopsal`. The sender reviews and sends it. The message includes JSON between `MANUAL_SIZES_JSON_BEGIN` and `MANUAL_SIZES_JSON_END`. Power Automate monitors the inbox, requests approval from Michael, and, only on approval, sends a `manual_sizes_approved_v1` repository dispatch to GitHub. The dispatch contains schema `manual_sizes_v1`, approval outcome and the received email body.
 
