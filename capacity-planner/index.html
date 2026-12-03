@@ -437,7 +437,7 @@ tr:hover td.manual-cell{background:#fff3f3}
     <div class="kpi"><div class="klbl">Appliances</div><div class="kval" id="kAppliances">0</div><div class="ksub">auto-calculated</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Stock value</div><div class="kval" id="kStockValue">n/a</div><div class="ksub">Layout Qty x price</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Weekly revenue</div><div class="kval" id="kWeeklyRevenue">n/a</div><div class="ksub" id="kWeeklyBasis">mode factor</div></div><div class="sdiv"></div><div class="kpi"><div class="klbl">Annual revenue</div><div class="kval" id="kAnnualRevenue">n/a</div><div class="ksub" id="kAnnualBasis">mode based</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Missing dimensions</div><div class="kval" id="kMissing">0</div><div class="ksub">package size not mapped</div></div><div class="sdiv"></div>
     <div class="kpi"><div class="klbl">Max utilization</div><div class="kval" id="kMaxUtil">0%</div><div class="ksub">highest device</div></div>
-    <div style="flex:1"></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
+    <div style="flex:1;text-align:center"><button type="button" onclick="openManualSizes()">add manual sizes</button></div><div class="kpi" style="align-items:flex-end"><div class="klbl">Visible products</div><div class="kval" id="visibleCount">0</div><div class="ksub">after filters</div></div>
   </div>
 
   <details class="feature-drawer no-print">
@@ -1128,9 +1128,11 @@ function calculate(){
     const lookupSurface=size&&Number.isFinite(size.surface)&&size.surface>0?Number(size.surface):NaN;
     const manualSurface=toNumber(row.manualUnitSurface);
     const active=isActive(row);
-    const lookupMissing=active && (!size || !Number.isFinite(lookupSurface) || lookupSurface<=0);
-    const manualSurfaceUsed=lookupMissing && Number.isFinite(manualSurface) && manualSurface>0;
-    const unitSurface=Number.isFinite(lookupSurface)&&lookupSurface>0?lookupSurface:(manualSurfaceUsed?manualSurface:NaN);
+    const dbSurface=manualSizeFor(row.sku);
+    const hasDbSurface=Number.isFinite(dbSurface) && dbSurface>0;
+    const lookupMissing=active && !hasDbSurface && (!size || !Number.isFinite(lookupSurface) || lookupSurface<=0);
+    const manualSurfaceUsed=hasDbSurface || (lookupMissing && Number.isFinite(manualSurface) && manualSurface>0);
+    const unitSurface=hasDbSurface?dbSurface:(Number.isFinite(lookupSurface)&&lookupSurface>0?lookupSurface:(manualSurfaceUsed?manualSurface:NaN));
     const missing=active && (!Number.isFinite(unitSurface) || unitSurface<=0);
     const status=missing?'neutral':(manualSurfaceUsed?'warn':'good');
     const statusText=missing?'Area needed':(manualSurfaceUsed?'Manual area':'Fits');
@@ -1199,7 +1201,7 @@ function rowHtml(r,idx){
     if(c.select) return `<td><select data-row="${i}" data-key="${c.key}" onchange="updateRow(${i},'${c.key}',this.value)"><option value="4C" ${canonicalTemp(val)==='4C'?'selected':''}>4 °C</option><option value="-20C" ${canonicalTemp(val)==='-20C'?'selected':''}>−20 °C</option><option value="RT" ${canonicalTemp(val)==='RT'?'selected':''}>RT</option></select></td>`;
     if(c.manualSurface){
       const known=!r.lookupMissing&&Number.isFinite(r.unitSurface)&&r.unitSurface>0;
-      if(known) return `<td class="num surface-known"><div>${fmtAreaValue(r.unitSurface,1)}</div><small>lookup</small></td>`;
+      if(known) return `<td class="num surface-known"><div>${fmtAreaValue(r.unitSurface,1)}</div><small>${r.manualSurfaceUsed?'manual database':'lookup'}</small></td>`;
       const required=r.lookupMissing&&!r.manualSurfaceUsed;
       const cls=required?'required':(r.manualSurfaceUsed?'has-value':'optional');
       const hint=r.lookupMissing?(r.manualSurfaceUsed?'manual '+areaUnit():'required'):'';
@@ -1881,8 +1883,63 @@ function exportProject(){
 function downloadTemplate(){const manualHeader=isNaRegion()?'Manual Unit Surface in2':'Manual Unit Surface cm2'; const manualSample=areaToDisplay(120); const headers=['SKU','Name','Package Size',manualHeader,'Stock Max','Annual Consumption','Unit Price','Temperature','Notes']; const sample=[['23225','Thermo Scientific Pierce BCA Protein Assay Kits','1 L','',1,52,10,'4C',''],['B49','Tampon TAE 50X 1L','1 L','',1,26,12,'-20C',''],['MANUAL-01','Manual area example','unknown size',manualSample,2,12,15,'4C','Manual area because size is not mapped'],['RT-01','Room temperature example','1 L','',3,36,8,'RT','RT Storage condition']]; if(window.XLSX){const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet([headers,...sample]); XLSX.utils.book_append_sheet(wb,ws,'Stock List'); XLSX.writeFile(wb,'stock_list_template_express_standard.xlsx');} else {const csv=[headers.join(';'),...sample.map(r=>r.join(';'))].join('\n'); downloadBlob('stock_list_template_express_standard.csv','text/csv;charset=utf-8',csv);}}
 window.exportCsv=exportCsv; window.exportXlsx=exportXlsx; window.printProjectReport=printProjectReport; window.exportProject=exportProject; window.downloadTemplate=downloadTemplate;
 
-loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{syncControls(); recalcRender();});
+const MANUAL_SIZE_KEY='sc_manual_sizes_v1';
+let repoManualSizes=new Map(), localManualSizes=new Map(), editingManualKey=null;
+let manualSourceMessage='Repository defaults have not loaded yet.';
+function skuKey(s){return String(s??'').trim().toUpperCase();}
+function parseManualDatabase(data){
+  if(!data || data.version!==1 || !Array.isArray(data.entries)) throw Error('Expected version 1 and an entries array.');
+  const result=new Map();
+  for(const entry of data.entries){
+    if(!entry || typeof entry.sku!=='string' || !entry.sku.trim() || typeof entry.areaCm2!=='number' || !Number.isFinite(entry.areaCm2) || entry.areaCm2<=0) throw Error('Every entry needs an article number and a positive numeric areaCm2.');
+    const sku=entry.sku.trim(), key=skuKey(sku); if(result.has(key)) throw Error('Duplicate article number: '+sku);
+    result.set(key,{sku,areaCm2:entry.areaCm2});
+  } return result;
+}
+function serializeManualSizes(map){return {version:1,entries:[...map.values()].sort((a,b)=>a.sku.localeCompare(b.sku))};}
+function effectiveManualSizes(){return new Map([...repoManualSizes,...localManualSizes]);}
+function manualSizeFor(sku){return effectiveManualSizes().get(skuKey(sku))?.areaCm2 ?? NaN;}
+function loadLocalManualSizes(){try{const raw=localStorage.getItem(MANUAL_SIZE_KEY); if(raw) localManualSizes=parseManualDatabase(JSON.parse(raw));}catch(e){manualSourceMessage='Local data could not be read: '+e.message;}}
+function persistManualSizes(next){localStorage.setItem(MANUAL_SIZE_KEY,JSON.stringify(serializeManualSizes(next))); localManualSizes=next;}
+async function loadRepoManualSizes(){
+  try{const response=await fetch('manual-sizes/manual-sizes.json',{cache:'no-cache'}); if(!response.ok) throw Error('HTTP '+response.status); repoManualSizes=parseManualDatabase(await response.json()); manualSourceMessage='Repository defaults loaded.';}
+  catch(e){manualSourceMessage='Repository defaults unavailable ('+e.message+'). Local sizes remain available; use a web server or import JSON.';}
+  recalcRender(); renderManualSizes();
+}
+function manualMessage(message){document.getElementById('manualMessage').textContent=message;}
+function renderManualSizes(){
+  const body=document.getElementById('manualSizesList'); if(!body) return; body.innerHTML='';
+  for(const [key,entry] of [...effectiveManualSizes()].sort((a,b)=>a[1].sku.localeCompare(b[1].sku))){
+    const tr=document.createElement('tr'); for(const value of [entry.sku, String(entry.areaCm2), localManualSizes.has(key)?'Browser':'Repository']){const td=document.createElement('td');td.textContent=value;tr.appendChild(td);}
+    const td=document.createElement('td'), button=document.createElement('button'); button.type='button';button.textContent='Edit';button.addEventListener('click',()=>editManualSize(key));td.appendChild(button);tr.appendChild(td);body.appendChild(tr);
+  }
+}
+function openManualSizes(){renderManualSizes(); manualMessage(manualSourceMessage); document.getElementById('manualSizesDialog').showModal();}
+function cancelManualEdit(){editingManualKey=null;document.getElementById('manualSizesForm').reset();document.querySelector('#manualSizesForm button[type=submit]').textContent='Add';}
+function editManualSize(key){const entry=effectiveManualSizes().get(key);if(!entry)return;editingManualKey=key;document.getElementById('manualSku').value=entry.sku;document.getElementById('manualArea').value=entry.areaCm2;document.querySelector('#manualSizesForm button[type=submit]').textContent='Save';manualMessage('Editing '+entry.sku+'.');}
+function saveManualSize(event){
+  event.preventDefault(); const sku=document.getElementById('manualSku').value.trim(), key=skuKey(sku), area=Number(document.getElementById('manualArea').value);
+  if(!sku || !Number.isFinite(area) || area<=0){manualMessage('Enter an article number and a positive area in cm².');return;}
+  if(effectiveManualSizes().has(key) && key!==editingManualKey){manualMessage('Article number already exists. Select Edit to change it.');return;}
+  const next=new Map(localManualSizes);
+  if(editingManualKey && editingManualKey!==key){if(repoManualSizes.has(editingManualKey)){manualMessage('Repository article numbers cannot be renamed here. Add a new article instead.');return;}next.delete(editingManualKey);}
+  next.set(key,{sku,areaCm2:area});
+  try{persistManualSizes(next);}catch(e){manualMessage('Could not save in this browser: '+e.message);return;}
+  cancelManualEdit();renderManualSizes();recalcRender();manualMessage('Saved in this browser.');
+}
+function exportManualSizes(){downloadBlob('manual-sizes.json','application/json',JSON.stringify(serializeManualSizes(effectiveManualSizes()),null,2)+'\n');}
+async function importManualSizes(input){
+  try{if(!input.files.length)return;const incoming=parseManualDatabase(JSON.parse(await input.files[0].text()));
+    const next=new Map(localManualSizes), existing=effectiveManualSizes();
+    for(const [key,entry] of incoming){if(existing.has(key) && existing.get(key).areaCm2!==entry.areaCm2) throw Error('Article '+entry.sku+' already exists with a different value. Edit it explicitly.');next.set(key,entry);}
+    persistManualSizes(next);renderManualSizes();recalcRender();manualMessage('Imported and saved in this browser.');
+  }catch(e){manualMessage('Import failed: '+e.message);}finally{input.value='';}
+}
+loadLocalManualSizes();
+
+loadState(); syncControls(); document.addEventListener('DOMContentLoaded',()=>{document.getElementById('manualSizesForm').addEventListener('submit',saveManualSize); syncControls(); recalcRender(); loadRepoManualSizes();});
 
 </script>
+<dialog id="manualSizesDialog" style="max-width:620px;width:95%;border:1px solid #cbd5e1;border-radius:12px;padding:20px"><h2>Manual article sizes</h2><p>Values are cm² per unit. They override the package lookup and are saved in this browser. Changes do not update GitHub.</p><form id="manualSizesForm"><label>Article number <input id="manualSku" required autocomplete="off"></label> <label>Area (cm²) <input id="manualArea" type="number" min="0.000001" step="any" required></label> <button type="submit">Add</button> <button type="button" onclick="cancelManualEdit()">Cancel edit</button></form><p id="manualMessage" role="status" aria-live="polite"></p><div style="max-height:250px;overflow:auto"><table style="width:100%"><thead><tr><th>Article number</th><th>cm² / unit</th><th>Source</th><th></th></tr></thead><tbody id="manualSizesList"></tbody></table></div><p><button type="button" onclick="exportManualSizes()">Export JSON</button> <label>Import JSON <input type="file" accept=".json,application/json" onchange="importManualSizes(this)"></label></p><p><small>Import merges entries and rejects conflicting duplicates. To share defaults, commit an exported JSON file as manual-sizes/manual-sizes.json. Browser entries take priority over repository defaults.</small></p><button type="button" onclick="document.getElementById('manualSizesDialog').close()">Close</button></dialog>
 </body>
 </html>
